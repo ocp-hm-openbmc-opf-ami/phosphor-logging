@@ -62,3 +62,10 @@ option(
     value: 'emmc_sdcard',
     description: 'Select storage type for error log storage: emmc_sdcard or spi',
 )
+
+option(
+    'use-bmc-pos-in-id',
+    type: 'boolean',
+    value: true,
+    description: 'If the BMC position should be encoded into the event log ID',
+)
