@@ -983,6 +983,21 @@ void Manager::restore()
     auto sanity = [](const auto& id, const auto& restoredId) {
         return id == restoredId;
     };
+    auto notifyRestored = [](uint32_t id, const std::string& objectPath) {
+        for (auto& func : Extensions::getExtensionLogAssociationFunctions())
+        {
+            try
+            {
+                func(id, objectPath);
+            }
+            catch (const std::exception& e)
+            {
+                lg2::error(
+                    "An extension's PEL entry link function threw an exception: {ERROR}",
+                    "ERROR", e);
+            }
+        }
+    };
 
     // Iterate over all log types
     for (const auto& logType : {LogType::DEFAULT, LogType::IPMI, LogType::RAID})
@@ -1090,8 +1105,12 @@ void Manager::restore()
                             realErrorsMap[logType].push_back(idNum);
                         }
 
-                        entries.emplace(std::make_pair(logType, idNum),
-                                        std::move(e));
+                        if (entries.emplace(std::make_pair(logType, idNum),
+                                            std::move(e))
+                                .second)
+                        {
+                            notifyRestored(idNum, objEntry + '/' + idStr);
+                        }
                         entryIdCounterMap[logType] = idNum;
                     }
                     else
@@ -1165,8 +1184,12 @@ void Manager::restore()
                             realErrorsMap[logType].push_back(idNum);
                         }
 
-                        entries.emplace(std::make_pair(logType, idNum),
-                                        std::move(e));
+                        if (entries.emplace(std::make_pair(logType, idNum),
+                                            std::move(e))
+                                .second)
+                        {
+                            notifyRestored(idNum, objEntry + '/' + idStr);
+                        }
                     }
                     else
                     {
