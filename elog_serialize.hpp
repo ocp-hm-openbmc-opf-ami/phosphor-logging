@@ -23,7 +23,7 @@ namespace fs = std::filesystem;
 fs::path serialize(const Entry& e,
                    const fs::path& dir = fs::path(ERRLOG_PERSIST_PATH));
 
-/** @brief Deserialze a persisted error into a d-bus object
+/** @brief Deserialize a persisted error into a d-bus object
  *  @param[in] path - pathname of persisted error file
  *  @param[in] e - reference to error object which is the target of
  *             deserialization.
