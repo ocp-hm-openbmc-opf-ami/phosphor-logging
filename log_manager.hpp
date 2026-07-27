@@ -5,6 +5,7 @@
 #include "xyz/openbmc_project/Collection/DeleteLogType/server.hpp"
 #include "xyz/openbmc_project/Logging/Internal/Manager/server.hpp"
 
+#include <phosphor-logging/lg2.hpp>
 #include <phosphor-logging/log.hpp>
 #include <sdbusplus/bus.hpp>
 #include <xyz/openbmc_project/Collection/DeleteAll/server.hpp>
@@ -446,7 +447,7 @@ class Manager :
      */
     void deleteAll() override
     {
-        log<level::INFO>("Deleting all log entries");
+        lg2::info("Deleting all log entries");
         auto numbersOfLogs = manager.eraseAll();
         manager.createFromEvent(
             LoggingCleared("NUMBER_OF_LOGS", numbersOfLogs));
