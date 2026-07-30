@@ -156,11 +156,7 @@ class Manager : public details::ServerObject<details::ManagerIface>
                 erase(type, id);
                 ++totalErased;
             }
-            // Reset per-type ID counter
-            entryIdCounterMap[type] = 0;
         }
-        // Reset global entryId if used
-        entryId = 0;
         return totalErased;
     }
 
