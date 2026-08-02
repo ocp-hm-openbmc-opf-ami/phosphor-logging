@@ -599,8 +599,14 @@ auto Manager::createEntry(std::string errMsg, Entry::Level errLvl,
     }
     else
     {
-        serialize(*e);
+        if (isQuiesceOnErrorEnabled() && (errLvl < Entry::sevLowerLimit) &&
+            isCalloutPresent(*e))
+        {
+            serialize(*e);
+        }
     }
+
+    e->emit_object_added();
 
     entries.insert(
         std::make_pair(std::make_pair(logType, entryId), std::move(e)));
