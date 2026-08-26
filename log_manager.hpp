@@ -18,7 +18,8 @@ enum class LogType
 {
     DEFAULT,
     IPMI,
-    RAID
+    RAID,
+    PLDM
 };
 
 namespace phosphor
@@ -117,7 +118,7 @@ class Manager : public details::ServerObject<details::ManagerIface>
 
     /** @brief Erase specified entry d-bus object
      *
-     * @param[in] logType - log type (e.g. IPMI, RAID, or general)
+     * @param[in] logType - log type (e.g. IPMI, RAID, PLDM, or general)
      * @param[in] entryId - unique identifier of the entry
      * @param[in] deferUpdates - if true, skip per-entry D-Bus updates (caller
      *                           must do a batch update after the loop)
@@ -139,7 +140,7 @@ class Manager : public details::ServerObject<details::ManagerIface>
     {
         std::map<LogType, uint16_t> erasedPerType;
         for (const auto& type :
-             {LogType::IPMI, LogType::RAID, LogType::DEFAULT})
+             {LogType::IPMI, LogType::RAID, LogType::PLDM, LogType::DEFAULT})
         {
             std::vector<uint32_t> idsToErase;
             // Collect all ids for the current log type
@@ -397,11 +398,11 @@ class Manager : public details::ServerObject<details::ManagerIface>
 
     /** @brief Flag maintained to inform error limit is reached **/
     std::map<std::string, bool> errorFlags{
-        {"default", false}, {"ipmi", false}, {"raid", false}};
+        {"default", false}, {"ipmi", false}, {"raid", false}, {"pldm", false}};
 
     /** @brief Flag maintained to inform error limit is reached **/
     std::map<std::string, bool> infoFlags{
-        {"default", false}, {"ipmi", false}, {"raid", false}};
+        {"default", false}, {"ipmi", false}, {"raid", false}, {"pldm", false}};
 
     /** @brief counter for ipmi entries */
     uint8_t ipmiEntryCount = 0;
@@ -474,7 +475,7 @@ class Manager :
      * is not provided, all entries of the given logType are deleted.
      *
      *  @param[in] logType - Type of log to delete (e.g., "IPMI", "RAID",
-     * "DEFAULT").
+     * "PLDM", "DEFAULT").
      *  @param[in] entryId - ID of the specific log entry to delete.
      */
 

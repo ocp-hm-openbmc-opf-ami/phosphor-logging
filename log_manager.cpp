@@ -278,6 +278,8 @@ inline std::string toString(LogType type)
             return "ipmi";
         case LogType::RAID:
             return "raid";
+        case LogType::PLDM:
+            return "pldm";
         default:
             return "unknown";
     }
@@ -432,6 +434,10 @@ auto Manager::createEntry(std::string errMsg, Entry::Level errLvl,
         {
             logType = LogType::RAID;
         }
+        else if (key == "LOGTYPE" && value == "PLDM")
+        {
+            logType = LogType::PLDM;
+        }
         else if (key == "RECORD_TYPE")
         {
             logType = LogType::IPMI;
@@ -544,6 +550,11 @@ auto Manager::createEntry(std::string errMsg, Entry::Level errLvl,
         objPath = std::string(OBJ_ENTRY_RAID) + "/" + std::to_string(entryId);
         entryPath = getEntrySerializePath(entryId, ERRLOG_PERSIST_PATH_RAID);
     }
+    else if (logType == LogType::PLDM)
+    {
+        objPath = std::string(OBJ_ENTRY_PLDM) + "/" + std::to_string(entryId);
+        entryPath = getEntrySerializePath(entryId, ERRLOG_PERSIST_PATH_PLDM);
+    }
     else if (logType == LogType::IPMI)
     {
         if (entryId > std::numeric_limits<uint16_t>::max())
@@ -592,6 +603,10 @@ auto Manager::createEntry(std::string errMsg, Entry::Level errLvl,
     if (logType == LogType::RAID)
     {
         serialize(*e, ERRLOG_PERSIST_PATH_RAID);
+    }
+    else if (logType == LogType::PLDM)
+    {
+        serialize(*e, ERRLOG_PERSIST_PATH_PLDM);
     }
     else if (logType == LogType::IPMI)
     {
@@ -920,6 +935,10 @@ void Manager::erase(LogType logType, uint32_t entryId, bool deferUpdates)
         {
             errorPath = ERRLOG_PERSIST_PATH_RAID;
         }
+        else if (logType == LogType::PLDM)
+        {
+            errorPath = ERRLOG_PERSIST_PATH_PLDM;
+        }
         errorPath /= std::to_string(entryId);
         fs::remove(errorPath);
 
@@ -985,7 +1004,8 @@ void Manager::restore()
     };
 
     // Iterate over all log types
-    for (const auto& logType : {LogType::DEFAULT, LogType::IPMI, LogType::RAID})
+    for (const auto& logType : {LogType::DEFAULT, LogType::IPMI, LogType::RAID,
+                               LogType::PLDM})
     {
         fs::path dir;
         std::string objEntry;
@@ -1003,6 +1023,10 @@ void Manager::restore()
             case LogType::RAID:
                 dir = ERRLOG_PERSIST_PATH_RAID;
                 objEntry = OBJ_ENTRY_RAID;
+                break;
+            case LogType::PLDM:
+                dir = ERRLOG_PERSIST_PATH_PLDM;
+                objEntry = OBJ_ENTRY_PLDM;
                 break;
         }
 
@@ -1301,6 +1325,10 @@ uint16_t Manager::eraseLogTypeEntries(std::string& logTypeStr, uint32_t entryId)
     else if (logTypeStr == "raid")
     {
         type = LogType::RAID;
+    }
+    else if (logTypeStr == "pldm")
+    {
+        type = LogType::PLDM;
     }
     else if (logTypeStr == "default")
     {
