@@ -1034,9 +1034,10 @@ void Manager::restore()
 
             for (auto& file : fs::directory_iterator(dir))
             {
+                std::string id;
                 try
                 {
-                    auto id = file.path().filename().string();
+                    id = file.path().filename().string();
                     if (id.empty() || id.find_first_not_of(numericCharacters) !=
                                           std::string::npos)
                     {
@@ -1058,6 +1059,11 @@ void Manager::restore()
                         sortedFiles.emplace_back(st.st_mtime, idNum,
                                                  file.path());
                     }
+                }
+                catch (const std::exception& e)
+                {
+                    lg2::error("Skipping malformed log filename {NAME}: {ERROR}",
+                               "NAME", id, "ERROR", e);
                 }
                 catch (...)
                 {
