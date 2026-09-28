@@ -273,13 +273,13 @@ inline std::string toString(LogType type)
     switch (type)
     {
         case LogType::DEFAULT:
-            return "default";
+            return LOGTYPE_STR_DEFAULT;
         case LogType::IPMI:
-            return "ipmi";
+            return LOGTYPE_STR_IPMI;
         case LogType::RAID:
-            return "raid";
+            return LOGTYPE_STR_RAID;
         case LogType::PLDM:
-            return "pldm";
+            return LOGTYPE_STR_PLDM;
         default:
             return "unknown";
     }
@@ -552,6 +552,12 @@ auto Manager::createEntry(std::string errMsg, Entry::Level errLvl,
     }
     else if (logType == LogType::PLDM)
     {
+        if (entryId == 0)
+        {
+            // uint32_t counter wrapped around, restart numbering from 1
+            lg2::error("PLDM entry ID counter overflowed, resetting to 1");
+            entryId = entryIdCounterMap[logType] = 1;
+        }
         objPath = std::string(OBJ_ENTRY_PLDM) + "/" + std::to_string(entryId);
         entryPath = getEntrySerializePath(entryId, ERRLOG_PERSIST_PATH_PLDM);
     }
@@ -560,7 +566,7 @@ auto Manager::createEntry(std::string errMsg, Entry::Level errLvl,
         if (entryId > std::numeric_limits<uint16_t>::max())
         {
             lg2::info("Maximum limit of two bytes reached roll over starts");
-            std::string logTypeStr = "ipmi";
+            std::string logTypeStr = LOGTYPE_STR_IPMI;
             backupIPMIEntries();
             entryIdCounterMap[logType] = 1;
             entryId = entryIdCounterMap[logType];
@@ -1004,8 +1010,8 @@ void Manager::restore()
     };
 
     // Iterate over all log types
-    for (const auto& logType : {LogType::DEFAULT, LogType::IPMI, LogType::RAID,
-                               LogType::PLDM})
+    for (const auto& logType :
+         {LogType::DEFAULT, LogType::IPMI, LogType::RAID, LogType::PLDM})
     {
         fs::path dir;
         std::string objEntry;
@@ -1318,19 +1324,19 @@ uint16_t Manager::eraseLogTypeEntries(std::string& logTypeStr, uint32_t entryId)
     LogType type;
 
     // Convert logType string to enum
-    if (logTypeStr == "ipmi")
+    if (logTypeStr == LOGTYPE_STR_IPMI)
     {
         type = LogType::IPMI;
     }
-    else if (logTypeStr == "raid")
+    else if (logTypeStr == LOGTYPE_STR_RAID)
     {
         type = LogType::RAID;
     }
-    else if (logTypeStr == "pldm")
+    else if (logTypeStr == LOGTYPE_STR_PLDM)
     {
         type = LogType::PLDM;
     }
-    else if (logTypeStr == "default")
+    else if (logTypeStr == LOGTYPE_STR_DEFAULT)
     {
         type = LogType::DEFAULT;
     }

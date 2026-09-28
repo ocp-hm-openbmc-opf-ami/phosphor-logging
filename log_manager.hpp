@@ -22,6 +22,11 @@ enum class LogType
     PLDM
 };
 
+constexpr const char* LOGTYPE_STR_DEFAULT = "default";
+constexpr const char* LOGTYPE_STR_IPMI = "ipmi";
+constexpr const char* LOGTYPE_STR_RAID = "raid";
+constexpr const char* LOGTYPE_STR_PLDM = "pldm";
+
 namespace phosphor
 {
 namespace logging
@@ -397,12 +402,16 @@ class Manager : public details::ServerObject<details::ManagerIface>
         propChangedEntryCallback;
 
     /** @brief Flag maintained to inform error limit is reached **/
-    std::map<std::string, bool> errorFlags{
-        {"default", false}, {"ipmi", false}, {"raid", false}, {"pldm", false}};
+    std::map<std::string, bool> errorFlags{{LOGTYPE_STR_DEFAULT, false},
+                                           {LOGTYPE_STR_IPMI, false},
+                                           {LOGTYPE_STR_RAID, false},
+                                           {LOGTYPE_STR_PLDM, false}};
 
     /** @brief Flag maintained to inform error limit is reached **/
-    std::map<std::string, bool> infoFlags{
-        {"default", false}, {"ipmi", false}, {"raid", false}, {"pldm", false}};
+    std::map<std::string, bool> infoFlags{{LOGTYPE_STR_DEFAULT, false},
+                                          {LOGTYPE_STR_IPMI, false},
+                                          {LOGTYPE_STR_RAID, false},
+                                          {LOGTYPE_STR_PLDM, false}};
 
     /** @brief counter for ipmi entries */
     uint8_t ipmiEntryCount = 0;
