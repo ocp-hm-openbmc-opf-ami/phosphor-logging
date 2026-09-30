@@ -131,12 +131,13 @@ class Manager : public details::ServerObject<details::ManagerIface>
 
     /** @brief  Erase all error log entries
      *
-     *  @return size_t - count of erased entries
+     *  @return std::map<LogType, uint16_t> - count of erased entries, per
+     *          log type
      */
 
-    uint16_t eraseAll()
+    std::map<LogType, uint16_t> eraseAll()
     {
-        uint16_t totalErased = 0;
+        std::map<LogType, uint16_t> erasedPerType;
         for (const auto& type :
              {LogType::IPMI, LogType::RAID, LogType::DEFAULT})
         {
@@ -153,14 +154,14 @@ class Manager : public details::ServerObject<details::ManagerIface>
             for (const auto& id : idsToErase)
             {
                 erase(type, id);
-                ++totalErased;
+                ++erasedPerType[type];
             }
             // Reset per-type ID counter
             entryIdCounterMap[type] = 0;
         }
         // Reset global entryId if used
         entryId = 0;
-        return totalErased;
+        return erasedPerType;
     }
 
     /** @brief Erases log entries of the specified type
@@ -447,9 +448,24 @@ class Manager :
     void deleteAll() override
     {
         log<level::INFO>("Deleting all log entries");
-        auto numbersOfLogs = manager.eraseAll();
-        manager.createFromEvent(
-            LoggingCleared("NUMBER_OF_LOGS", numbersOfLogs));
+        auto erasedPerType = manager.eraseAll();
+
+        uint16_t totalErased = 0;
+        for (const auto& [type, count] : erasedPerType)
+        {
+            totalErased += count;
+        }
+        manager.createFromEvent(LoggingCleared("NUMBER_OF_LOGS", totalErased));
+
+        // Also leave a "logs cleared" marker scoped under RAID if any RAID
+        // entries were removed, so a RAID-only log listing shows the clear
+        // too (IPMI has its own SEL-clear marker; DEFAULT already got the
+        // global marker above).
+        auto raidIter = erasedPerType.find(LogType::RAID);
+        if (raidIter != erasedPerType.end() && raidIter->second > 0)
+        {
+            emitRaidClearedMarker(raidIter->second);
+        }
     }
 
     /** @brief Implementation for DeleteLogType
@@ -467,6 +483,26 @@ class Manager :
         auto numbersOfLogs = manager.eraseLogTypeEntries(logType, entryId);
         log<level::INFO>("Deleting log entry/entries",
                          entry("NUM_LOGS=%d", numbersOfLogs));
+
+        // Only a full clear (entryId == 0) gets a "logs cleared" marker,
+        // mirroring deleteAll(); single-entry deletes stay silent.
+        if (entryId == 0 && numbersOfLogs > 0 && logType == "raid")
+        {
+            emitRaidClearedMarker(numbersOfLogs);
+        }
+    }
+
+    /** @brief Create a "logs cleared" entry scoped to the RAID log type.
+     *
+     *  @param[in] numberOfLogs - count of RAID entries that were cleared.
+     */
+    void emitRaidClearedMarker(uint16_t numberOfLogs)
+    {
+        std::map<std::string, std::string> additionalData{
+            {"NUMBER_OF_LOGS", std::to_string(numberOfLogs)},
+            {"LOGTYPE", "RAID"}};
+        manager.create("xyz.openbmc_project.Logging.Cleared",
+                       Severity::Informational, additionalData);
     }
 
     /** @brief D-Bus method call implementation to create an event log.
