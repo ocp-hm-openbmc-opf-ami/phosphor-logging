@@ -498,11 +498,19 @@ class Manager :
      */
     void emitRaidClearedMarker(uint16_t numberOfLogs)
     {
-        std::map<std::string, std::string> additionalData{
-            {"NUMBER_OF_LOGS", std::to_string(numberOfLogs)},
-            {"LOGTYPE", "RAID"}};
-        manager.create("xyz.openbmc_project.Logging.Cleared",
-                       Severity::Informational, additionalData);
+        try
+        {
+            std::map<std::string, std::string> additionalData{
+                {"NUMBER_OF_LOGS", std::to_string(numberOfLogs)},
+                {"LOGTYPE", "RAID"}};
+            manager.create("xyz.openbmc_project.Logging.Cleared",
+                           Severity::Informational, additionalData);
+        }
+        catch (const std::exception& e)
+        {
+            log<level::ERR>("Failed to emit RAID cleared marker",
+                            entry("ERROR=%s", e.what()));
+        }
     }
 
     /** @brief D-Bus method call implementation to create an event log.
