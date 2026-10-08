@@ -74,6 +74,8 @@ log_create_extensions_test = executable(
 )
 test('test_log_create_extensions', log_create_extensions_test)
 
+subdir('failures')
+
 tests_non_parallel = [
     'elog_quiesce_test',
     'elog_update_ts_test',
