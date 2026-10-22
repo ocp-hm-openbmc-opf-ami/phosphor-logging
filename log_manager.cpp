@@ -546,7 +546,9 @@ auto Manager::createEntry(std::string errMsg, Entry::Level errLvl,
     }
     else if (logType == LogType::IPMI)
     {
-        if (entryId > std::numeric_limits<uint16_t>::max())
+        // 0xFFFF is a reserved SEL Record ID (IPMI v2.0 sec 31), roll over
+        // before it
+        if (entryId >= std::numeric_limits<uint16_t>::max())
         {
             lg2::info("Maximum limit of two bytes reached roll over starts");
             std::string logTypeStr = "ipmi";
