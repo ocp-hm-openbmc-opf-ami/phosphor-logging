@@ -500,10 +500,27 @@ class Manager :
         {
             emitRaidClearedMarker(numbersOfLogs);
         }
-        if (entryId == 0 && logType == "default")
+        if (entryId == 0 && numbersOfLogs > 0 && logType == "default")
+        {
+            emitDefaultClearedMarker(numbersOfLogs);
+        }
+    }
+
+    /** @brief Create a "logs cleared" entry for the DEFAULT log type.
+     *
+     *  @param[in] numberOfLogs - count of DEFAULT entries that were cleared.
+     */
+    void emitDefaultClearedMarker(uint16_t numberOfLogs)
+    {
+        try
         {
             manager.createFromEvent(
-                LoggingCleared("NUMBER_OF_LOGS", numbersOfLogs));
+                LoggingCleared("NUMBER_OF_LOGS", numberOfLogs));
+        }
+        catch (const std::exception& e)
+        {
+            log<level::ERR>("Failed to emit DEFAULT cleared marker",
+                            entry("ERROR=%s", e.what()));
         }
     }
 
