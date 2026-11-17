@@ -500,6 +500,11 @@ class Manager :
         {
             emitRaidClearedMarker(numbersOfLogs);
         }
+        if (entryId == 0 && logType == "default")
+        {
+            manager.createFromEvent(
+                LoggingCleared("NUMBER_OF_LOGS", numbersOfLogs));
+        }
     }
 
     /** @brief Create a "logs cleared" entry scoped to the RAID log type.
