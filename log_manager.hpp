@@ -474,7 +474,7 @@ class Manager :
         auto raidIter = erasedPerType.find(LogType::RAID);
         if (raidIter != erasedPerType.end() && raidIter->second > 0)
         {
-            emitRaidClearedMarker(raidIter->second);
+            emitClearedMarker(LogType::RAID, raidIter->second);
         }
     }
 
@@ -496,51 +496,46 @@ class Manager :
 
         // Only a full clear (entryId == 0) gets a "logs cleared" marker,
         // mirroring deleteAll(); single-entry deletes stay silent.
-        if (entryId == 0 && numbersOfLogs > 0 && logType == "raid")
+        if (entryId == 0 && numbersOfLogs > 0 && logType == LOGTYPE_STR_RAID)
         {
-            emitRaidClearedMarker(numbersOfLogs);
+            emitClearedMarker(LogType::RAID, numbersOfLogs);
         }
-        if (entryId == 0 && numbersOfLogs > 0 && logType == "default")
+        if (entryId == 0 && numbersOfLogs > 0 && logType == LOGTYPE_STR_DEFAULT)
         {
-            emitDefaultClearedMarker(numbersOfLogs);
-        }
-    }
-
-    /** @brief Create a "logs cleared" entry for the DEFAULT log type.
-     *
-     *  @param[in] numberOfLogs - count of DEFAULT entries that were cleared.
-     */
-    void emitDefaultClearedMarker(uint16_t numberOfLogs)
-    {
-        try
-        {
-            manager.createFromEvent(
-                LoggingCleared("NUMBER_OF_LOGS", numberOfLogs));
-        }
-        catch (const std::exception& e)
-        {
-            log<level::ERR>("Failed to emit DEFAULT cleared marker",
-                            entry("ERROR=%s", e.what()));
+            emitClearedMarker(LogType::DEFAULT, numbersOfLogs);
         }
     }
 
-    /** @brief Create a "logs cleared" entry scoped to the RAID log type.
+    /** @brief Create a "logs cleared" entry for the DEFAULT or RAID log type.
      *
-     *  @param[in] numberOfLogs - count of RAID entries that were cleared.
+     *  @param[in] type - log type that was cleared.
+     *  @param[in] numberOfLogs - count of entries that were cleared.
      */
-    void emitRaidClearedMarker(uint16_t numberOfLogs)
+    void emitClearedMarker(LogType type, uint16_t numberOfLogs)
     {
         try
         {
-            std::map<std::string, std::string> additionalData{
-                {"NUMBER_OF_LOGS", std::to_string(numberOfLogs)},
-                {"LOGTYPE", "RAID"}};
-            manager.create("xyz.openbmc_project.Logging.Cleared",
-                           Severity::Informational, additionalData);
+            switch (type)
+            {
+                case LogType::DEFAULT:
+                    manager.createFromEvent(
+                        LoggingCleared("NUMBER_OF_LOGS", numberOfLogs));
+                    break;
+                case LogType::RAID:
+                    manager.create(
+                        "xyz.openbmc_project.Logging.Cleared",
+                        Severity::Informational,
+                        {{"NUMBER_OF_LOGS", std::to_string(numberOfLogs)},
+                         {"LOGTYPE", "RAID"}});
+                    break;
+                default:
+                    break;
+            }
         }
         catch (const std::exception& e)
         {
-            log<level::ERR>("Failed to emit RAID cleared marker",
+            log<level::ERR>("Failed to emit cleared marker",
+                            entry("LOGTYPE=%d", static_cast<int>(type)),
                             entry("ERROR=%s", e.what()));
         }
     }
