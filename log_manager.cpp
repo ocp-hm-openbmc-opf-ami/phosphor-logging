@@ -48,6 +48,7 @@ constexpr auto policyLinear =
 constexpr auto policyDefault =
     "xyz.openbmc_project.Logging.Settings.Policy.Circular";
 constexpr std::string_view numericCharacters{"0123456789"};
+constexpr size_t selReservedLimit = ERROR_CAP + ERROR_INFO_CAP - 1;
 
 /*D-bus details for BMC Global enable */
 static constexpr const char* settingService = "xyz.openbmc_project.Settings";
@@ -234,8 +235,18 @@ std::string Manager::getSelPolicy()
                                                mapperIntf, "GetSubTree");
     method.append(std::string{"/"}, 0,
                   std::vector<std::string>{policyInterface});
-    auto reply = this->busLog.call(method);
-    reply.read(subtree);
+    try
+    {
+        auto reply = this->busLog.call(method);
+        reply.read(subtree);
+    }
+    catch (const std::exception& e)
+    {
+        lg2::error("Failed to look up SelPolicy object. Continuing with "
+                   "default Circular Policy: {ERROR}",
+                   "ERROR", e);
+        return policyDefault;
+    }
 
     if (subtree.empty())
     {
@@ -289,8 +300,16 @@ void Manager::updateEntryLimits(LogType logType)
 {
     std::string logTypeStr = toString(logType);
 
-    bool newErrorFlag = realErrorsMap[logType].size() >= ERROR_CAP;
-    bool newInfoFlag = infoErrorsMap[logType].size() >= ERROR_INFO_CAP;
+    bool reserved =
+        (logType == LogType::IPMI) &&
+        (realErrorsMap[logType].size() + infoErrorsMap[logType].size() >=
+         selReservedLimit) &&
+        !Extensions::disableDefaultLogCaps() &&
+        (getSelPolicy() == policyLinear);
+    bool newErrorFlag = (realErrorsMap[logType].size() >= ERROR_CAP) ||
+                        reserved;
+    bool newInfoFlag = (infoErrorsMap[logType].size() >= ERROR_INFO_CAP) ||
+                       reserved;
 
     // Update internal state
     bool oldErrorFlag = errorFlags[logTypeStr];
@@ -472,7 +491,6 @@ auto Manager::createEntry(std::string errMsg, Entry::Level errLvl,
         {
             lg2::info("SEL is disabled");
             return sdbusplus::message::object_path{};
-            ;
         }
 
         if (!Extensions::disableDefaultLogCaps())
@@ -482,23 +500,24 @@ auto Manager::createEntry(std::string errMsg, Entry::Level errLvl,
             {
                 if (errLvl < Entry::sevLowerLimit)
                 {
-                    if (realErrorsMap[logType].size() >= ERROR_CAP)
+                    if ((realErrorsMap[logType].size() >= ERROR_CAP) ||
+                        (realErrorsMap[logType].size() +
+                             infoErrorsMap[logType].size() >=
+                         selReservedLimit))
                     {
                         lg2::info(
                             "Linear SEL: Error Capacity limit reached {ERROR_CAP}",
                             "ERROR_CAP", ERROR_CAP);
                         return sdbusplus::message::object_path{};
-                        ;
                     }
                 }
                 else
                 {
                     // Adding ipmi full event if info_error filled before max
                     // limit (error + info_error).
-                    if ((infoErrorsMap[logType].size() == ERROR_INFO_CAP) &&
-                        (infoErrorsMap[logType].size() +
-                             realErrorsMap[logType].size() ==
-                         ERROR_CAP + ERROR_INFO_CAP - 1))
+                    if (infoErrorsMap[logType].size() +
+                            realErrorsMap[logType].size() >=
+                        selReservedLimit)
                     {
                         std::string fullEvent = "System_Event_Log";
                         auto it = std::find_if(
@@ -507,14 +526,19 @@ auto Manager::createEntry(std::string errMsg, Entry::Level errLvl,
                                 return pair.second.find(fullEvent) !=
                                        std::string::npos;
                             });
-                        if (it != additionalData.end())
+                        if (it != additionalData.end() &&
+                            infoErrorsMap[logType].size() +
+                                    realErrorsMap[logType].size() ==
+                                selReservedLimit)
                         {
-                            errLvl = Entry::Level::Critical;
+                            if (infoErrorsMap[logType].size() >= ERROR_INFO_CAP)
+                            {
+                                errLvl = Entry::Level::Critical;
+                            }
                         }
                         else
                         {
                             return sdbusplus::message::object_path{};
-                            ;
                         }
                     }
                     else if (infoErrorsMap[logType].size() >= ERROR_INFO_CAP)
@@ -524,7 +548,6 @@ auto Manager::createEntry(std::string errMsg, Entry::Level errLvl,
                             "reached {ERROR_CAP}",
                             "ERROR_CAP", ERROR_INFO_CAP);
                         return sdbusplus::message::object_path{};
-                        ;
                     }
                 }
             }

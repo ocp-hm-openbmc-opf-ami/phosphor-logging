@@ -8,6 +8,7 @@
 #include <phosphor-logging/log.hpp>
 #include <sdbusplus/bus.hpp>
 #include <xyz/openbmc_project/Collection/DeleteAll/server.hpp>
+#include <xyz/openbmc_project/Common/error.hpp>
 #include <xyz/openbmc_project/Logging/Create/server.hpp>
 #include <xyz/openbmc_project/Logging/Entry/server.hpp>
 #include <xyz/openbmc_project/Logging/event.hpp>
@@ -551,7 +552,17 @@ class Manager :
                 std::map<std::string, std::string> additionalData)
         -> sdbusplus::message::object_path override
     {
-        return manager.create(message, severity, additionalData);
+        auto path = manager.create(message, severity, additionalData);
+        if (path.str.empty())
+        {
+            sd_bus_error error = SD_BUS_ERROR_NULL;
+            sd_bus_error_set(&error,
+                             sdbusplus::xyz::openbmc_project::Common::Error::
+                                 NotAllowed::errName,
+                             "Log entry was not created");
+            throw sdbusplus::exception::SdBusError(&error, "Create");
+        }
+        return path;
     }
 
     /** @brief D-Bus method call implementation to create an event log with FFDC
