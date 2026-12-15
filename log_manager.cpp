@@ -48,6 +48,7 @@ constexpr auto policyLinear =
 constexpr auto policyDefault =
     "xyz.openbmc_project.Logging.Settings.Policy.Circular";
 constexpr std::string_view numericCharacters{"0123456789"};
+constexpr size_t selReservedLimit = ERROR_CAP + ERROR_INFO_CAP - 1;
 
 /*D-bus details for BMC Global enable */
 static constexpr const char* settingService = "xyz.openbmc_project.Settings";
@@ -234,8 +235,18 @@ std::string Manager::getSelPolicy()
                                                mapperIntf, "GetSubTree");
     method.append(std::string{"/"}, 0,
                   std::vector<std::string>{policyInterface});
-    auto reply = this->busLog.call(method);
-    reply.read(subtree);
+    try
+    {
+        auto reply = this->busLog.call(method);
+        reply.read(subtree);
+    }
+    catch (const std::exception& e)
+    {
+        lg2::error("Failed to look up SelPolicy object. Continuing with "
+                   "default Circular Policy: {ERROR}",
+                   "ERROR", e);
+        return policyDefault;
+    }
 
     if (subtree.empty())
     {
@@ -273,11 +284,13 @@ inline std::string toString(LogType type)
     switch (type)
     {
         case LogType::DEFAULT:
-            return "default";
+            return LOGTYPE_STR_DEFAULT;
         case LogType::IPMI:
-            return "ipmi";
+            return LOGTYPE_STR_IPMI;
         case LogType::RAID:
-            return "raid";
+            return LOGTYPE_STR_RAID;
+        case LogType::PLDM:
+            return LOGTYPE_STR_PLDM;
         default:
             return "unknown";
     }
@@ -287,8 +300,16 @@ void Manager::updateEntryLimits(LogType logType)
 {
     std::string logTypeStr = toString(logType);
 
-    bool newErrorFlag = realErrorsMap[logType].size() >= ERROR_CAP;
-    bool newInfoFlag = infoErrorsMap[logType].size() >= ERROR_INFO_CAP;
+    bool reserved =
+        (logType == LogType::IPMI) &&
+        (realErrorsMap[logType].size() + infoErrorsMap[logType].size() >=
+         selReservedLimit) &&
+        !Extensions::disableDefaultLogCaps() &&
+        (getSelPolicy() == policyLinear);
+    bool newErrorFlag = (realErrorsMap[logType].size() >= ERROR_CAP) ||
+                        reserved;
+    bool newInfoFlag = (infoErrorsMap[logType].size() >= ERROR_INFO_CAP) ||
+                       reserved;
 
     // Update internal state
     bool oldErrorFlag = errorFlags[logTypeStr];
@@ -432,6 +453,10 @@ auto Manager::createEntry(std::string errMsg, Entry::Level errLvl,
         {
             logType = LogType::RAID;
         }
+        else if (key == "LOGTYPE" && value == "PLDM")
+        {
+            logType = LogType::PLDM;
+        }
         else if (key == "RECORD_TYPE")
         {
             logType = LogType::IPMI;
@@ -466,7 +491,6 @@ auto Manager::createEntry(std::string errMsg, Entry::Level errLvl,
         {
             lg2::info("SEL is disabled");
             return sdbusplus::message::object_path{};
-            ;
         }
 
         if (!Extensions::disableDefaultLogCaps())
@@ -476,23 +500,24 @@ auto Manager::createEntry(std::string errMsg, Entry::Level errLvl,
             {
                 if (errLvl < Entry::sevLowerLimit)
                 {
-                    if (realErrorsMap[logType].size() >= ERROR_CAP)
+                    if ((realErrorsMap[logType].size() >= ERROR_CAP) ||
+                        (realErrorsMap[logType].size() +
+                             infoErrorsMap[logType].size() >=
+                         selReservedLimit))
                     {
                         lg2::info(
                             "Linear SEL: Error Capacity limit reached {ERROR_CAP}",
                             "ERROR_CAP", ERROR_CAP);
                         return sdbusplus::message::object_path{};
-                        ;
                     }
                 }
                 else
                 {
                     // Adding ipmi full event if info_error filled before max
                     // limit (error + info_error).
-                    if ((infoErrorsMap[logType].size() == ERROR_INFO_CAP) &&
-                        (infoErrorsMap[logType].size() +
-                             realErrorsMap[logType].size() ==
-                         ERROR_CAP + ERROR_INFO_CAP - 1))
+                    if (infoErrorsMap[logType].size() +
+                            realErrorsMap[logType].size() >=
+                        selReservedLimit)
                     {
                         std::string fullEvent = "System_Event_Log";
                         auto it = std::find_if(
@@ -501,14 +526,19 @@ auto Manager::createEntry(std::string errMsg, Entry::Level errLvl,
                                 return pair.second.find(fullEvent) !=
                                        std::string::npos;
                             });
-                        if (it != additionalData.end())
+                        if (it != additionalData.end() &&
+                            infoErrorsMap[logType].size() +
+                                    realErrorsMap[logType].size() ==
+                                selReservedLimit)
                         {
-                            errLvl = Entry::Level::Critical;
+                            if (infoErrorsMap[logType].size() >= ERROR_INFO_CAP)
+                            {
+                                errLvl = Entry::Level::Critical;
+                            }
                         }
                         else
                         {
                             return sdbusplus::message::object_path{};
-                            ;
                         }
                     }
                     else if (infoErrorsMap[logType].size() >= ERROR_INFO_CAP)
@@ -518,7 +548,6 @@ auto Manager::createEntry(std::string errMsg, Entry::Level errLvl,
                             "reached {ERROR_CAP}",
                             "ERROR_CAP", ERROR_INFO_CAP);
                         return sdbusplus::message::object_path{};
-                        ;
                     }
                 }
             }
@@ -544,12 +573,25 @@ auto Manager::createEntry(std::string errMsg, Entry::Level errLvl,
         objPath = std::string(OBJ_ENTRY_RAID) + "/" + std::to_string(entryId);
         entryPath = getEntrySerializePath(entryId, ERRLOG_PERSIST_PATH_RAID);
     }
+    else if (logType == LogType::PLDM)
+    {
+        if (entryId == 0)
+        {
+            // uint32_t counter wrapped around, restart numbering from 1
+            lg2::error("PLDM entry ID counter overflowed, resetting to 1");
+            entryId = entryIdCounterMap[logType] = 1;
+        }
+        objPath = std::string(OBJ_ENTRY_PLDM) + "/" + std::to_string(entryId);
+        entryPath = getEntrySerializePath(entryId, ERRLOG_PERSIST_PATH_PLDM);
+    }
     else if (logType == LogType::IPMI)
     {
-        if (entryId > std::numeric_limits<uint16_t>::max())
+        // 0xFFFF is a reserved SEL Record ID (IPMI v2.0 sec 31), roll over
+        // before it
+        if (entryId >= std::numeric_limits<uint16_t>::max())
         {
             lg2::info("Maximum limit of two bytes reached roll over starts");
-            std::string logTypeStr = "ipmi";
+            std::string logTypeStr = LOGTYPE_STR_IPMI;
             backupIPMIEntries();
             entryIdCounterMap[logType] = 1;
             entryId = entryIdCounterMap[logType];
@@ -592,6 +634,10 @@ auto Manager::createEntry(std::string errMsg, Entry::Level errLvl,
     if (logType == LogType::RAID)
     {
         serialize(*e, ERRLOG_PERSIST_PATH_RAID);
+    }
+    else if (logType == LogType::PLDM)
+    {
+        serialize(*e, ERRLOG_PERSIST_PATH_PLDM);
     }
     else if (logType == LogType::IPMI)
     {
@@ -920,6 +966,10 @@ void Manager::erase(LogType logType, uint32_t entryId, bool deferUpdates)
         {
             errorPath = ERRLOG_PERSIST_PATH_RAID;
         }
+        else if (logType == LogType::PLDM)
+        {
+            errorPath = ERRLOG_PERSIST_PATH_PLDM;
+        }
         errorPath /= std::to_string(entryId);
         fs::remove(errorPath);
 
@@ -985,7 +1035,8 @@ void Manager::restore()
     };
 
     // Iterate over all log types
-    for (const auto& logType : {LogType::DEFAULT, LogType::IPMI, LogType::RAID})
+    for (const auto& logType :
+         {LogType::DEFAULT, LogType::IPMI, LogType::RAID, LogType::PLDM})
     {
         fs::path dir;
         std::string objEntry;
@@ -1003,6 +1054,10 @@ void Manager::restore()
             case LogType::RAID:
                 dir = ERRLOG_PERSIST_PATH_RAID;
                 objEntry = OBJ_ENTRY_RAID;
+                break;
+            case LogType::PLDM:
+                dir = ERRLOG_PERSIST_PATH_PLDM;
+                objEntry = OBJ_ENTRY_PLDM;
                 break;
         }
 
@@ -1294,15 +1349,19 @@ uint16_t Manager::eraseLogTypeEntries(std::string& logTypeStr, uint32_t entryId)
     LogType type;
 
     // Convert logType string to enum
-    if (logTypeStr == "ipmi")
+    if (logTypeStr == LOGTYPE_STR_IPMI)
     {
         type = LogType::IPMI;
     }
-    else if (logTypeStr == "raid")
+    else if (logTypeStr == LOGTYPE_STR_RAID)
     {
         type = LogType::RAID;
     }
-    else if (logTypeStr == "default")
+    else if (logTypeStr == LOGTYPE_STR_PLDM)
+    {
+        type = LogType::PLDM;
+    }
+    else if (logTypeStr == LOGTYPE_STR_DEFAULT)
     {
         type = LogType::DEFAULT;
     }

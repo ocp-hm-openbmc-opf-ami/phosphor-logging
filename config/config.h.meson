@@ -19,12 +19,14 @@
 #define OBJ_ENTRY "/xyz/openbmc_project/logging/entry"
 #define OBJ_ENTRY_SEL "/xyz/openbmc_project/logging/ipmi"
 #define OBJ_ENTRY_RAID "/xyz/openbmc_project/logging/raid"
+#define OBJ_ENTRY_PLDM "/xyz/openbmc_project/logging/pldm"
 
 #define OBJ_INTERNAL "/xyz/openbmc_project/logging/internal/manager"
 #define OBJ_LOGGING "/xyz/openbmc_project/logging"
 
 #define OBJ_SEL_LOGGING "/xyz/openbmc_project/logging/ipmi"
 #define OBJ_RAID_LOGGING "/xyz/openbmc_project/logging/raid"
+#define OBJ_PLDM_LOGGING "/xyz/openbmc_project/logging/pldm"
 
 
 #define SYSTEMD_BUSNAME "org.freedesktop.systemd1"
@@ -36,6 +38,7 @@
 extern const char *ERRLOG_PERSIST_PATH;
 extern const char *ERRLOG_PERSIST_PATH_SEL;
 extern const char *ERRLOG_PERSIST_PATH_RAID;
+extern const char *ERRLOG_PERSIST_PATH_PLDM;
 extern const char *IPMI_BACKUP_PATH;
 
 extern const char *EXTENSION_PERSIST_DIR;

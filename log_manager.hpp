@@ -8,6 +8,7 @@
 #include <phosphor-logging/log.hpp>
 #include <sdbusplus/bus.hpp>
 #include <xyz/openbmc_project/Collection/DeleteAll/server.hpp>
+#include <xyz/openbmc_project/Common/error.hpp>
 #include <xyz/openbmc_project/Logging/Create/server.hpp>
 #include <xyz/openbmc_project/Logging/Entry/server.hpp>
 #include <xyz/openbmc_project/Logging/event.hpp>
@@ -18,8 +19,14 @@ enum class LogType
 {
     DEFAULT,
     IPMI,
-    RAID
+    RAID,
+    PLDM
 };
+
+constexpr const char* LOGTYPE_STR_DEFAULT = "default";
+constexpr const char* LOGTYPE_STR_IPMI = "ipmi";
+constexpr const char* LOGTYPE_STR_RAID = "raid";
+constexpr const char* LOGTYPE_STR_PLDM = "pldm";
 
 namespace phosphor
 {
@@ -117,7 +124,7 @@ class Manager : public details::ServerObject<details::ManagerIface>
 
     /** @brief Erase specified entry d-bus object
      *
-     * @param[in] logType - log type (e.g. IPMI, RAID, or general)
+     * @param[in] logType - log type (e.g. IPMI, RAID, PLDM, or general)
      * @param[in] entryId - unique identifier of the entry
      * @param[in] deferUpdates - if true, skip per-entry D-Bus updates (caller
      *                           must do a batch update after the loop)
@@ -131,14 +138,15 @@ class Manager : public details::ServerObject<details::ManagerIface>
 
     /** @brief  Erase all error log entries
      *
-     *  @return size_t - count of erased entries
+     *  @return std::map<LogType, uint16_t> - count of erased entries, per
+     *          log type
      */
 
-    uint16_t eraseAll()
+    std::map<LogType, uint16_t> eraseAll()
     {
-        uint16_t totalErased = 0;
+        std::map<LogType, uint16_t> erasedPerType;
         for (const auto& type :
-             {LogType::IPMI, LogType::RAID, LogType::DEFAULT})
+             {LogType::IPMI, LogType::RAID, LogType::PLDM, LogType::DEFAULT})
         {
             std::vector<uint32_t> idsToErase;
             // Collect all ids for the current log type
@@ -153,14 +161,14 @@ class Manager : public details::ServerObject<details::ManagerIface>
             for (const auto& id : idsToErase)
             {
                 erase(type, id);
-                ++totalErased;
+                ++erasedPerType[type];
             }
             // Reset per-type ID counter
             entryIdCounterMap[type] = 0;
         }
         // Reset global entryId if used
         entryId = 0;
-        return totalErased;
+        return erasedPerType;
     }
 
     /** @brief Erases log entries of the specified type
@@ -395,12 +403,16 @@ class Manager : public details::ServerObject<details::ManagerIface>
         propChangedEntryCallback;
 
     /** @brief Flag maintained to inform error limit is reached **/
-    std::map<std::string, bool> errorFlags{
-        {"default", false}, {"ipmi", false}, {"raid", false}};
+    std::map<std::string, bool> errorFlags{{LOGTYPE_STR_DEFAULT, false},
+                                           {LOGTYPE_STR_IPMI, false},
+                                           {LOGTYPE_STR_RAID, false},
+                                           {LOGTYPE_STR_PLDM, false}};
 
     /** @brief Flag maintained to inform error limit is reached **/
-    std::map<std::string, bool> infoFlags{
-        {"default", false}, {"ipmi", false}, {"raid", false}};
+    std::map<std::string, bool> infoFlags{{LOGTYPE_STR_DEFAULT, false},
+                                          {LOGTYPE_STR_IPMI, false},
+                                          {LOGTYPE_STR_RAID, false},
+                                          {LOGTYPE_STR_PLDM, false}};
 
     /** @brief counter for ipmi entries */
     uint8_t ipmiEntryCount = 0;
@@ -447,9 +459,24 @@ class Manager :
     void deleteAll() override
     {
         log<level::INFO>("Deleting all log entries");
-        auto numbersOfLogs = manager.eraseAll();
-        manager.createFromEvent(
-            LoggingCleared("NUMBER_OF_LOGS", numbersOfLogs));
+        auto erasedPerType = manager.eraseAll();
+
+        uint16_t totalErased = 0;
+        for (const auto& [type, count] : erasedPerType)
+        {
+            totalErased += count;
+        }
+        manager.createFromEvent(LoggingCleared("NUMBER_OF_LOGS", totalErased));
+
+        // Also leave a "logs cleared" marker scoped under RAID if any RAID
+        // entries were removed, so a RAID-only log listing shows the clear
+        // too (IPMI has its own SEL-clear marker; DEFAULT already got the
+        // global marker above).
+        auto raidIter = erasedPerType.find(LogType::RAID);
+        if (raidIter != erasedPerType.end() && raidIter->second > 0)
+        {
+            emitClearedMarker(LogType::RAID, raidIter->second);
+        }
     }
 
     /** @brief Implementation for DeleteLogType
@@ -458,7 +485,7 @@ class Manager :
      * is not provided, all entries of the given logType are deleted.
      *
      *  @param[in] logType - Type of log to delete (e.g., "IPMI", "RAID",
-     * "DEFAULT").
+     * "PLDM", "DEFAULT").
      *  @param[in] entryId - ID of the specific log entry to delete.
      */
 
@@ -467,6 +494,51 @@ class Manager :
         auto numbersOfLogs = manager.eraseLogTypeEntries(logType, entryId);
         log<level::INFO>("Deleting log entry/entries",
                          entry("NUM_LOGS=%d", numbersOfLogs));
+
+        // Only a full clear (entryId == 0) gets a "logs cleared" marker,
+        // mirroring deleteAll(); single-entry deletes stay silent.
+        if (entryId == 0 && numbersOfLogs > 0 && logType == LOGTYPE_STR_RAID)
+        {
+            emitClearedMarker(LogType::RAID, numbersOfLogs);
+        }
+        if (entryId == 0 && numbersOfLogs > 0 && logType == LOGTYPE_STR_DEFAULT)
+        {
+            emitClearedMarker(LogType::DEFAULT, numbersOfLogs);
+        }
+    }
+
+    /** @brief Create a "logs cleared" entry for the DEFAULT or RAID log type.
+     *
+     *  @param[in] type - log type that was cleared.
+     *  @param[in] numberOfLogs - count of entries that were cleared.
+     */
+    void emitClearedMarker(LogType type, uint16_t numberOfLogs)
+    {
+        try
+        {
+            switch (type)
+            {
+                case LogType::DEFAULT:
+                    manager.createFromEvent(
+                        LoggingCleared("NUMBER_OF_LOGS", numberOfLogs));
+                    break;
+                case LogType::RAID:
+                    manager.create(
+                        "xyz.openbmc_project.Logging.Cleared",
+                        Severity::Informational,
+                        {{"NUMBER_OF_LOGS", std::to_string(numberOfLogs)},
+                         {"LOGTYPE", "RAID"}});
+                    break;
+                default:
+                    break;
+            }
+        }
+        catch (const std::exception& e)
+        {
+            log<level::ERR>("Failed to emit cleared marker",
+                            entry("LOGTYPE=%d", static_cast<int>(type)),
+                            entry("ERROR=%s", e.what()));
+        }
     }
 
     /** @brief D-Bus method call implementation to create an event log.
@@ -480,7 +552,17 @@ class Manager :
                 std::map<std::string, std::string> additionalData)
         -> sdbusplus::message::object_path override
     {
-        return manager.create(message, severity, additionalData);
+        auto path = manager.create(message, severity, additionalData);
+        if (path.str.empty())
+        {
+            sd_bus_error error = SD_BUS_ERROR_NULL;
+            sd_bus_error_set(&error,
+                             sdbusplus::xyz::openbmc_project::Common::Error::
+                                 NotAllowed::errName,
+                             "Log entry was not created");
+            throw sdbusplus::exception::SdBusError(&error, "Create");
+        }
+        return path;
     }
 
     /** @brief D-Bus method call implementation to create an event log with FFDC
