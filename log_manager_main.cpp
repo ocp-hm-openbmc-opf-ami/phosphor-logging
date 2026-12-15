@@ -32,6 +32,7 @@ int main(int argc, char* argv[])
     sdbusplus::server::manager_t objEventManager(bus, OBJ_ENTRY);
     sdbusplus::server::manager_t objSelManager(bus, OBJ_SEL_LOGGING);
     sdbusplus::server::manager_t objRaidManager(bus, OBJ_RAID_LOGGING);
+    sdbusplus::server::manager_t objPldmManager(bus, OBJ_PLDM_LOGGING);
 
     phosphor::logging::internal::Manager iMgr(bus, OBJ_INTERNAL);
 
@@ -39,11 +40,13 @@ int main(int argc, char* argv[])
     phosphor::logging::Manager eventMgr(bus, OBJ_ENTRY, iMgr);
     phosphor::logging::Manager selMgr(bus, OBJ_SEL_LOGGING, iMgr);
     phosphor::logging::Manager raidMgr(bus, OBJ_RAID_LOGGING, iMgr);
+    phosphor::logging::Manager pldmMgr(bus, OBJ_PLDM_LOGGING, iMgr);
 
     // Create a directory to persist errors.
     std::filesystem::create_directories(ERRLOG_PERSIST_PATH);
     std::filesystem::create_directories(ERRLOG_PERSIST_PATH_SEL);
     std::filesystem::create_directories(ERRLOG_PERSIST_PATH_RAID);
+    std::filesystem::create_directories(ERRLOG_PERSIST_PATH_PLDM);
 
     // Recreate error d-bus objects from persisted errors.
     iMgr.restore();
