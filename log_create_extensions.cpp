@@ -1,8 +1,13 @@
 #include "log_create_extensions.hpp"
 
 #include <nlohmann/json.hpp>
+#if __has_include( \
+    <xyz/openbmc_project/Logging/Extension/CPER/Processed/common.hpp>) && \
+    __has_include(<xyz/openbmc_project/Logging/Extension/CPER/Raw/common.hpp>)
 #include <xyz/openbmc_project/Logging/Extension/CPER/Processed/common.hpp>
 #include <xyz/openbmc_project/Logging/Extension/CPER/Raw/common.hpp>
+#define PHOSPHOR_LOGGING_HAS_CPER_EXTENSION_HEADERS
+#endif
 
 #include <functional>
 #include <stdexcept>
@@ -51,6 +56,7 @@ auto extender() -> HandlerMap::value_type
     };
 }
 
+#ifdef PHOSPHOR_LOGGING_HAS_CPER_EXTENSION_HEADERS
 namespace extension =
     sdbusplus::common::xyz::openbmc_project::logging::extension;
 
@@ -58,6 +64,10 @@ const HandlerMap handlers = {
     extender<extension::cper::Processed>(),
     extender<extension::cper::Raw>(),
 };
+#else
+const HandlerMap handlers = {};
+#endif
+#undef PHOSPHOR_LOGGING_HAS_CPER_EXTENSION_HEADERS
 
 } // namespace
 
