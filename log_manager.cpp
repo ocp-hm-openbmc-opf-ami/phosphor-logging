@@ -599,8 +599,14 @@ auto Manager::createEntry(std::string errMsg, Entry::Level errLvl,
     }
     else
     {
-        serialize(*e);
+        if (isQuiesceOnErrorEnabled() && (errLvl < Entry::sevLowerLimit) &&
+            isCalloutPresent(*e))
+        {
+            serialize(*e);
+        }
     }
+
+    e->emit_object_added();
 
     entries.insert(
         std::make_pair(std::make_pair(logType, entryId), std::move(e)));
@@ -635,8 +641,10 @@ auto Manager::createFromEvent(
     sdbusplus::exception::generated_event_base&& event)
     -> sdbusplus::message::object_path
 {
-    auto [msg, level, data] = lg2::details::extractEvent(std::move(event));
-    return this->createEntry(msg, level, std::move(data));
+    auto eventInfo = lg2::details::extractEvent(std::move(event));
+
+    return this->createEntry(eventInfo.message, eventInfo.level,
+                             std::move(eventInfo.additionalData));
 }
 
 bool Manager::isQuiesceOnErrorEnabled()
@@ -796,8 +804,7 @@ void Manager::quiesceOnError(const uint32_t entryId)
     auto callback = std::make_unique<sdbusplus::bus::match_t>(
         this->busLog,
         propertiesChanged(entryPath, "xyz.openbmc_project.Logging.Entry"),
-        std::bind(std::mem_fn(&Manager::onEntryResolve), this,
-                  std::placeholders::_1));
+        std::bind_front(&Manager::onEntryResolve, this));
 
     propChangedEntryCallback.insert(
         std::make_pair(entryId, std::move(callback)));
@@ -983,6 +990,21 @@ void Manager::restore()
     auto sanity = [](const auto& id, const auto& restoredId) {
         return id == restoredId;
     };
+    auto notifyRestored = [](uint32_t id, const std::string& objectPath) {
+        for (auto& func : Extensions::getExtensionLogAssociationFunctions())
+        {
+            try
+            {
+                func(id, objectPath);
+            }
+            catch (const std::exception& e)
+            {
+                lg2::error(
+                    "An extension's PEL entry link function threw an exception: {ERROR}",
+                    "ERROR", e);
+            }
+        }
+    };
 
     // Iterate over all log types
     for (const auto& logType : {LogType::DEFAULT, LogType::IPMI, LogType::RAID})
@@ -1018,9 +1040,10 @@ void Manager::restore()
 
             for (auto& file : fs::directory_iterator(dir))
             {
+                std::string id;
                 try
                 {
-                    auto id = file.path().filename().string();
+                    id = file.path().filename().string();
                     if (id.empty() || id.find_first_not_of(numericCharacters) !=
                                           std::string::npos)
                     {
@@ -1042,6 +1065,11 @@ void Manager::restore()
                         sortedFiles.emplace_back(st.st_mtime, idNum,
                                                  file.path());
                     }
+                }
+                catch (const std::exception& e)
+                {
+                    lg2::error("Skipping malformed log filename {NAME}: {ERROR}",
+                               "NAME", id, "ERROR", e);
                 }
                 catch (...)
                 {
@@ -1090,8 +1118,12 @@ void Manager::restore()
                             realErrorsMap[logType].push_back(idNum);
                         }
 
-                        entries.emplace(std::make_pair(logType, idNum),
-                                        std::move(e));
+                        if (entries.emplace(std::make_pair(logType, idNum),
+                                            std::move(e))
+                                .second)
+                        {
+                            notifyRestored(idNum, objEntry + '/' + idStr);
+                        }
                         entryIdCounterMap[logType] = idNum;
                     }
                     else
@@ -1165,8 +1197,12 @@ void Manager::restore()
                             realErrorsMap[logType].push_back(idNum);
                         }
 
-                        entries.emplace(std::make_pair(logType, idNum),
-                                        std::move(e));
+                        if (entries.emplace(std::make_pair(logType, idNum),
+                                            std::move(e))
+                                .second)
+                        {
+                            notifyRestored(idNum, objEntry + '/' + idStr);
+                        }
                     }
                     else
                     {

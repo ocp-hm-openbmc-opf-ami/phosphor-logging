@@ -78,7 +78,7 @@ class PEL
      * Note: Neither this nor the following constructor can take a const vector&
      * because the Stream class that is used to read from the vector cannot take
      * a const.  The alternative is to make a copy of the data, but as PELs can
-     * be up to 16KB that is undesireable.
+     * be up to 16KB that is undesirable.
      *
      * @param[in] data - The PEL data
      */
@@ -417,7 +417,7 @@ class PEL
                             const JournalBase& journal);
 
     /**
-     * @brief API to collect the addditional details of the DIMM callouts in
+     * @brief API to collect the additional details of the DIMM callouts in
      * the PEL as a JSON object in adSysInfoData.
      *
      * @param[in] src - Unique pointer to the SRC object

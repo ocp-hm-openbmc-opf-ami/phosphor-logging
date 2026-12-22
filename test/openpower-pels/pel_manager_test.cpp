@@ -126,9 +126,10 @@ void deletePELFile(uint32_t id)
 TEST_F(ManagerTest, TestCreateWithPEL)
 {
     std::unique_ptr<DataInterfaceBase> dataIface =
-        std::make_unique<MockDataInterface>();
+        std::make_unique<NiceMock<MockDataInterface>>();
 
-    std::unique_ptr<JournalBase> journal = std::make_unique<MockJournal>();
+    std::unique_ptr<JournalBase> journal =
+        std::make_unique<NiceMock<MockJournal>>();
 
     Manager manager{logManager, std::move(dataIface),
                     std::bind_front(&TestLogger::log, &logger),
@@ -166,9 +167,10 @@ TEST_F(ManagerTest, TestCreateWithPEL)
 TEST_F(ManagerTest, TestCreateWithInvalidPEL)
 {
     std::unique_ptr<DataInterfaceBase> dataIface =
-        std::make_unique<MockDataInterface>();
+        std::make_unique<NiceMock<MockDataInterface>>();
 
-    std::unique_ptr<JournalBase> journal = std::make_unique<MockJournal>();
+    std::unique_ptr<JournalBase> journal =
+        std::make_unique<NiceMock<MockJournal>>();
 
     Manager manager{logManager, std::move(dataIface),
                     std::bind_front(&TestLogger::log, &logger),
@@ -265,9 +267,10 @@ TEST_F(ManagerTest, TestCreateWithMessageRegistry)
     registryFile.close();
 
     std::unique_ptr<DataInterfaceBase> dataIface =
-        std::make_unique<MockDataInterface>();
+        std::make_unique<NiceMock<MockDataInterface>>();
 
-    std::unique_ptr<JournalBase> journal = std::make_unique<MockJournal>();
+    std::unique_ptr<JournalBase> journal =
+        std::make_unique<NiceMock<MockJournal>>();
 
     Manager manager{logManager, std::move(dataIface),
                     std::bind_front(&TestLogger::log, &logger),
@@ -294,7 +297,7 @@ TEST_F(ManagerTest, TestCreateWithMessageRegistry)
               "BD612030                        ");
     // Check if the eventId creation is good
     EXPECT_EQ(manager.getEventId(pel),
-              "BD612030 00000055 00000010 00000000 00000000 00000000 00000000 "
+              "BD612030 00000055 00000001 00000000 00000000 00000000 00000000 "
               "00000000 00000000");
     // Check if resolution property creation is good
     EXPECT_EQ(manager.getResolution(pel),
@@ -369,9 +372,10 @@ TEST_F(ManagerTest, TestCreateWithMessageRegistry)
 TEST_F(ManagerTest, TestDBusMethods)
 {
     std::unique_ptr<DataInterfaceBase> dataIface =
-        std::make_unique<MockDataInterface>();
+        std::make_unique<NiceMock<MockDataInterface>>();
 
-    std::unique_ptr<JournalBase> journal = std::make_unique<MockJournal>();
+    std::unique_ptr<JournalBase> journal =
+        std::make_unique<NiceMock<MockJournal>>();
 
     Manager manager{logManager, std::move(dataIface),
                     std::bind_front(&TestLogger::log, &logger),
@@ -590,9 +594,10 @@ TEST_F(ManagerTest, TestESELToRawData)
 TEST_F(ManagerTest, TestCreateWithESEL)
 {
     std::unique_ptr<DataInterfaceBase> dataIface =
-        std::make_unique<MockDataInterface>();
+        std::make_unique<NiceMock<MockDataInterface>>();
 
-    std::unique_ptr<JournalBase> journal = std::make_unique<MockJournal>();
+    std::unique_ptr<JournalBase> journal =
+        std::make_unique<NiceMock<MockJournal>>();
 
     Manager manager{logManager, std::move(dataIface),
                     std::bind_front(&TestLogger::log, &logger),
@@ -642,9 +647,10 @@ TEST_F(ManagerTest, TestPruning)
     sdeventplus::Event e{sdEvent};
 
     std::unique_ptr<DataInterfaceBase> dataIface =
-        std::make_unique<MockDataInterface>();
+        std::make_unique<NiceMock<MockDataInterface>>();
 
-    std::unique_ptr<JournalBase> journal = std::make_unique<MockJournal>();
+    std::unique_ptr<JournalBase> journal =
+        std::make_unique<NiceMock<MockJournal>>();
 
     Manager manager{logManager, std::move(dataIface),
                     std::bind_front(&TestLogger::log, &logger),
@@ -714,9 +720,10 @@ TEST_F(ManagerTest, TestPELManualDelete)
     sdeventplus::Event e{sdEvent};
 
     std::unique_ptr<DataInterfaceBase> dataIface =
-        std::make_unique<MockDataInterface>();
+        std::make_unique<NiceMock<MockDataInterface>>();
 
-    std::unique_ptr<JournalBase> journal = std::make_unique<MockJournal>();
+    std::unique_ptr<JournalBase> journal =
+        std::make_unique<NiceMock<MockJournal>>();
 
     Manager manager{logManager, std::move(dataIface),
                     std::bind_front(&TestLogger::log, &logger),
@@ -788,9 +795,10 @@ TEST_F(ManagerTest, TestPELManualDeleteAll)
     sdeventplus::Event e{sdEvent};
 
     std::unique_ptr<DataInterfaceBase> dataIface =
-        std::make_unique<MockDataInterface>();
+        std::make_unique<NiceMock<MockDataInterface>>();
 
-    std::unique_ptr<JournalBase> journal = std::make_unique<MockJournal>();
+    std::unique_ptr<JournalBase> journal =
+        std::make_unique<NiceMock<MockJournal>>();
 
     Manager manager{logManager, std::move(dataIface),
                     std::bind_front(&TestLogger::log, &logger),
@@ -854,12 +862,13 @@ TEST_F(ManagerTest, TestPELManualDeleteAll)
 TEST_F(ManagerTest, TestServiceIndicators)
 {
     std::unique_ptr<DataInterfaceBase> dataIface =
-        std::make_unique<MockDataInterface>();
+        std::make_unique<NiceMock<MockDataInterface>>();
 
     MockDataInterface* mockIface =
         reinterpret_cast<MockDataInterface*>(dataIface.get());
 
-    std::unique_ptr<JournalBase> journal = std::make_unique<MockJournal>();
+    std::unique_ptr<JournalBase> journal =
+        std::make_unique<NiceMock<MockJournal>>();
 
     Manager manager{logManager, std::move(dataIface),
                     std::bind_front(&TestLogger::log, &logger),
@@ -898,11 +907,11 @@ TEST_F(ManagerTest, TestServiceIndicators)
             .Times(1)
             .WillOnce(Return(names));
 
-        EXPECT_CALL(*mockIface, expandLocationCode("P42-C23", 0))
+        EXPECT_CALL(*mockIface, expandLocationCode("P42-C23", 1))
             .WillOnce(Return("U42-P42-C23"));
 
         // First call to this is when building the Callout section
-        EXPECT_CALL(*mockIface, getInventoryFromLocCode("P42-C23", 0, false))
+        EXPECT_CALL(*mockIface, getInventoryFromLocCode("P42-C23", 1, false))
             .WillOnce(
                 Return(std::vector<std::string>{"/system/chassis/processor"}));
 
@@ -966,9 +975,10 @@ TEST_F(ManagerTest, TestDuplicatePEL)
     size_t count = 0;
 
     std::unique_ptr<DataInterfaceBase> dataIface =
-        std::make_unique<MockDataInterface>();
+        std::make_unique<NiceMock<MockDataInterface>>();
 
-    std::unique_ptr<JournalBase> journal = std::make_unique<MockJournal>();
+    std::unique_ptr<JournalBase> journal =
+        std::make_unique<NiceMock<MockJournal>>();
 
     Manager manager{logManager, std::move(dataIface),
                     std::bind_front(&TestLogger::log, &logger),
@@ -1003,7 +1013,7 @@ TEST_F(ManagerTest, TestDuplicatePEL)
         }
     }
 
-    // Get count of PELs in the repository & in archive directtory
+    // Get count of PELs in the repository & in archive directory
     EXPECT_EQ(countPELsInRepo(), 1);
     EXPECT_EQ(count, 1);
 }
@@ -1044,9 +1054,10 @@ TEST_F(ManagerTest, TestTerminateBitWithPELSevCriticalSysTerminate)
     registryFile.close();
 
     std::unique_ptr<DataInterfaceBase> dataIface =
-        std::make_unique<MockDataInterface>();
+        std::make_unique<NiceMock<MockDataInterface>>();
 
-    std::unique_ptr<JournalBase> journal = std::make_unique<MockJournal>();
+    std::unique_ptr<JournalBase> journal =
+        std::make_unique<NiceMock<MockJournal>>();
 
     Manager manager{logManager, std::move(dataIface),
                     std::bind_front(&TestLogger::log, &logger),
@@ -1126,27 +1137,28 @@ TEST_F(ManagerTest, TestFruPlug)
     registryFile.close();
 
     std::unique_ptr<DataInterfaceBase> dataIface =
-        std::make_unique<MockDataInterface>();
+        std::make_unique<NiceMock<MockDataInterface>>();
 
     MockDataInterface* mockIface =
         reinterpret_cast<MockDataInterface*>(dataIface.get());
 
     // Set up the mock calls used when building callouts
-    EXPECT_CALL(*mockIface, getInventoryFromLocCode("P0", 0, false))
+    EXPECT_CALL(*mockIface, getInventoryFromLocCode("P0", 1, false))
         .WillRepeatedly(Return(std::vector<std::string>{"motherboard"}));
-    EXPECT_CALL(*mockIface, expandLocationCode("P0", 0))
+    EXPECT_CALL(*mockIface, expandLocationCode("P0", 1))
         .WillRepeatedly(Return("U1234-P0"));
-    EXPECT_CALL(*mockIface, getInventoryFromLocCode("U1234-P0", 0, true))
+    EXPECT_CALL(*mockIface, getInventoryFromLocCode("U1234-P0", 1, true))
         .WillRepeatedly(Return(std::vector<std::string>{"motherboard"}));
 
-    EXPECT_CALL(*mockIface, getInventoryFromLocCode("A3", 0, false))
+    EXPECT_CALL(*mockIface, getInventoryFromLocCode("A3", 1, false))
         .WillRepeatedly(Return(std::vector<std::string>{"fan"}));
-    EXPECT_CALL(*mockIface, expandLocationCode("A3", 0))
+    EXPECT_CALL(*mockIface, expandLocationCode("A3", 1))
         .WillRepeatedly(Return("U1234-A3"));
     EXPECT_CALL(*mockIface, getInventoryFromLocCode("U1234-A3", 0, true))
         .WillRepeatedly(Return(std::vector<std::string>{"fan"}));
 
-    std::unique_ptr<JournalBase> journal = std::make_unique<MockJournal>();
+    std::unique_ptr<JournalBase> journal =
+        std::make_unique<NiceMock<MockJournal>>();
 
     Manager manager{logManager, std::move(dataIface),
                     std::bind_front(&TestLogger::log, &logger),
@@ -1269,12 +1281,12 @@ TEST_F(ManagerTest, TestPELDeleteWithoutHWIsolation)
     registryFile.close();
 
     std::unique_ptr<DataInterfaceBase> dataIface =
-        std::make_unique<MockDataInterface>();
+        std::make_unique<NiceMock<MockDataInterface>>();
 
     MockDataInterface* mockIface =
         reinterpret_cast<MockDataInterface*>(dataIface.get());
 
-    EXPECT_CALL(*mockIface, getInventoryFromLocCode("Ufcs-DIMM0", 0, false))
+    EXPECT_CALL(*mockIface, getInventoryFromLocCode("Ufcs-DIMM0", 1, false))
         .WillOnce(Return(std::vector<std::string>{
             "/xyz/openbmc_project/inventory/system/chassis/motherboard/dimm0"}));
 
@@ -1290,7 +1302,8 @@ TEST_F(ManagerTest, TestPELDeleteWithoutHWIsolation)
                 "xyz.openbmc_project.HardwareIsolation.Entry")))
         .WillRepeatedly(Return(std::vector<std::string>{}));
 
-    std::unique_ptr<JournalBase> journal = std::make_unique<MockJournal>();
+    std::unique_ptr<JournalBase> journal =
+        std::make_unique<NiceMock<MockJournal>>();
     Manager manager{logManager, std::move(dataIface),
                     std::bind_front(&TestLogger::log, &logger),
                     std::move(journal)};
@@ -1370,12 +1383,12 @@ TEST_F(ManagerTest, TestPELDeleteWithHWIsolation)
     registryFile.close();
 
     std::unique_ptr<DataInterfaceBase> dataIface =
-        std::make_unique<MockDataInterface>();
+        std::make_unique<NiceMock<MockDataInterface>>();
 
     MockDataInterface* mockIface =
         reinterpret_cast<MockDataInterface*>(dataIface.get());
 
-    EXPECT_CALL(*mockIface, getInventoryFromLocCode("Ufcs-DIMM0", 0, false))
+    EXPECT_CALL(*mockIface, getInventoryFromLocCode("Ufcs-DIMM0", 1, false))
         .WillOnce(Return(std::vector<std::string>{
             "/xyz/openbmc_project/inventory/system/chassis/motherboard/dimm0"}));
 
@@ -1390,7 +1403,8 @@ TEST_F(ManagerTest, TestPELDeleteWithHWIsolation)
         .WillRepeatedly(Return(std::vector<std::string>{
             "/xyz/openbmc_project/hardware_isolation/entry/1"}));
 
-    std::unique_ptr<JournalBase> journal = std::make_unique<MockJournal>();
+    std::unique_ptr<JournalBase> journal =
+        std::make_unique<NiceMock<MockJournal>>();
     Manager manager{logManager, std::move(dataIface),
                     std::bind_front(&TestLogger::log, &logger),
                     std::move(journal)};
@@ -1419,4 +1433,59 @@ TEST_F(ManagerTest, TestPELDeleteWithHWIsolation)
     EXPECT_TRUE(pel.getGuardFlag());
     EXPECT_TRUE(manager.isDeleteProhibited(42));
     manager.erase(42);
+}
+
+// Test that the PELs get created with the BMC position from the obmcLogID
+TEST_F(ManagerTest, TestCreatePELsWithBMCPosInID)
+{
+    auto dir = makeTempDir();
+
+    // Function to create a PEL with the passed in OBMC ID
+    auto createPEL = [](Manager& manager, const std::filesystem::path& tempdir,
+                        uint32_t obmcLogID) {
+        auto data = pelDataFactory(TestPELType::pelSimple);
+
+        fs::path pelFilename = tempdir / "rawpel";
+        std::ofstream pelFile{pelFilename};
+        pelFile.write(reinterpret_cast<const char*>(data.data()), data.size());
+        pelFile.close();
+
+        std::map<std::string, std::string> additionalData{
+            {"RAWPEL", pelFilename.string()}};
+
+        manager.create("error message", obmcLogID, 0, Level::Error,
+                       additionalData, {});
+    };
+
+    // Create PELs with different BMC positions
+    {
+        std::unique_ptr<DataInterfaceBase> dataIface =
+            std::make_unique<NiceMock<MockDataInterface>>();
+        std::unique_ptr<JournalBase> journal =
+            std::make_unique<NiceMock<MockJournal>>();
+
+        Manager manager{logManager, std::move(dataIface),
+                        std::bind_front(&TestLogger::log, &logger),
+                        std::move(journal)};
+
+        // Position 1
+        createPEL(manager, dir, 0x01000001);
+        EXPECT_EQ(manager.getPELIdFromBMCLogId(0x01000001), 0x51000001);
+
+        // No position
+        createPEL(manager, dir, 0xFF000002);
+        auto pelId1 = manager.getPELIdFromBMCLogId(0xFF000002);
+        EXPECT_EQ(pelId1 & 0xFF000000, 0x5F000000);
+        EXPECT_NE(pelId1 & 0x00FFFFFF, 0x00000002);
+
+        // Position 0
+        createPEL(manager, dir, 0x00000003);
+        EXPECT_EQ(manager.getPELIdFromBMCLogId(0x00000003), 0x50000003);
+
+        // 0x93 is an invalid position, so will get a 0x5F PEL
+        createPEL(manager, dir, 0x9300FFFF);
+        auto pelId2 = manager.getPELIdFromBMCLogId(0x9300FFFF);
+        EXPECT_EQ(pelId2 & 0xFF000000, 0x5F000000);
+        EXPECT_NE(pelId2 & 0x00FFFFFF, 0x00000004);
+    }
 }

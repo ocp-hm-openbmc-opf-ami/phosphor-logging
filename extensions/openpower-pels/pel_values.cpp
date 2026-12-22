@@ -149,7 +149,7 @@ const PELValues severityValues = {
 
     {0x60, "diagnostic_error", "Error detected during diagnostic test"},
     {0x61, "diagnostic_error_incorrect_results",
-     "Diagostic error, resource w/incorrect results"},
+     "Diagnostic error, resource w/incorrect results"},
 
     {0x71, "symptom_recovered", "Symptom Recovered"},
     {0x72, "symptom_predictive", "Symptom Predictive"},
@@ -228,7 +228,9 @@ const std::map<std::string, std::string> maintenanceProcedures = {
     // BMC can't enable redundancy
     {"bmc_redundancy_not_enabled", "BMC000B"},
     // BMC must be passive because of an error
-    {"bmc_passive_due_to_error", "BMC000C"}};
+    {"bmc_passive_due_to_error", "BMC000C"},
+    // The BMC card needs replacing
+    {"bmc_card", "BMC000D"}};
 
 /**
  * @brief Map of the registry names for the symbolic FRUs to their

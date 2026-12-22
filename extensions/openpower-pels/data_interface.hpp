@@ -3,24 +3,27 @@
 #include "dbus_types.hpp"
 #include "dbus_watcher.hpp"
 
-#ifdef PEL_ENABLE_PHAL
+#if defined(PEL_ENABLE_PHAL_NEXT)
+#include <guard/guard_facade.H>
+#include <guard/libguard/include/guard_record.H>
+
+using GardType = hostfw::guard::GARD_ErrorType;
+namespace libguard = hostfw::guard;
+#elif defined(PEL_ENABLE_PHAL)
 #include <libguard/guard_interface.hpp>
 #include <libguard/include/guard_record.hpp>
+
+using GardType = openpower::guard::GardType;
+namespace libguard = openpower::guard;
 #endif
 
 #include <phosphor-logging/lg2.hpp>
 #include <sdbusplus/bus.hpp>
 #include <sdbusplus/bus/match.hpp>
 
-#include <expected>
 #include <filesystem>
 #include <fstream>
 #include <unordered_map>
-
-#ifdef PEL_ENABLE_PHAL
-using GardType = openpower::guard::GardType;
-namespace libguard = openpower::guard;
-#endif
 
 namespace openpower
 {
@@ -322,13 +325,6 @@ class DataInterfaceBase
     }
 
     /**
-     * @brief Returns the motherboard CCIN
-     *
-     * @return std::string The motherboard CCIN
-     */
-    virtual std::string getMotherboardCCIN() const = 0;
-
-    /**
      * @brief Returns the system IM
      *
      * @return std::string The system IM
@@ -373,12 +369,12 @@ class DataInterfaceBase
      * @param[in] locationCode - Location code value starting with Ufcs-, and
      *                           if that isn't present it will be added first.
      *
-     * @param[in] node - The node number the location is on.
+     * @param[in] chassisNumber - The chassis in which the location code is for.
      *
      * @return std::string - The expanded location code
      */
     virtual std::string expandLocationCode(const std::string& locationCode,
-                                           uint16_t node) const = 0;
+                                           uint16_t chassisNumber) const = 0;
 
     /**
      * @brief Returns the inventory paths for the FRU that the location
@@ -390,16 +386,17 @@ class DataInterfaceBase
      *                           starting with Ufcs-, and if that isn't
      *                           present it will be added first.
      *
-     * @param[in] node - The node number the location is on.  Ignored if the
-     *                   expanded location code is passed in.
+     * @param[in] chassisNumber - The chassis in which the location code is for.
+     *                            Ignored if the expanded location code
+     *                            is passed in.
      *
-     * @param[in] expanded - If the location code already has the relevent
+     * @param[in] expanded - If the location code already has the relevant
      *                       VPD fields embedded in it.
      *
      * @return std::vector<std::string> - The inventory D-Bus objects
      */
     virtual std::vector<std::string> getInventoryFromLocCode(
-        const std::string& LocationCode, uint16_t node,
+        const std::string& LocationCode, uint16_t chassisNumber,
         bool expanded) const = 0;
 
     /**
@@ -439,12 +436,13 @@ class DataInterfaceBase
     /**
      * @brief Split location code into base and connector segments
      *
-     * A location code that ends in '-Tx', where 'x' is a number,
+     * A location code that ends in '-Tx' or '-Jxx', where 'x' is a number,
      * represents a connector, such as a USB cable connector.
      *
      * This function splits the passed in location code into a
      * base and connector segment.  e.g.:
      *   P0-T1 -> ['P0', '-T1']
+     *   P0-J00 -> [ 'P0', '-J00']
      *   P0 -> ['P0', '']
      *
      * @param[in] locationCode - location code to split
@@ -453,7 +451,7 @@ class DataInterfaceBase
     static std::pair<std::string, std::string> extractConnectorFromLocCode(
         const std::string& locationCode);
 
-#ifdef PEL_ENABLE_PHAL
+#if defined(PEL_ENABLE_PHAL) || defined(PEL_ENABLE_PHAL_NEXT)
     /**
      * @brief Create guard record
      *
@@ -493,8 +491,8 @@ class DataInterfaceBase
     virtual std::vector<uint8_t> getRawProgressSRC() const = 0;
 
     /**
-     * @brief Returns the FRUs DI property value hosted on the VINI iterface for
-     * the given location code.
+     * @brief Returns the FRUs DI property value hosted on the VINI interface
+     * for the given location code.
      *
      * @param[in] locationCode - The location code of the FRU
      *
@@ -556,6 +554,18 @@ class DataInterfaceBase
     virtual DBusPathList getAssociatedPaths(
         const DBusPath& associatedPath, const DBusPath& subtree, int32_t depth,
         const DBusInterfaceList& interfaces) const = 0;
+
+    /**
+     * @brief Returns the values of the RedundancyEnabled and Role properties
+     *        on the xyz.openbmc_project.State.BMC.Redundancy interface.
+     *
+     *  To be used for PEL user data.
+     *  The role is shortened from the full enum string value.
+     *
+     *  @return pair<bool, string> - The properties or nullopt if an error.
+     */
+    virtual std::optional<std::pair<bool, std::string>> getBMCRedundancyFields()
+        const = 0;
 
   protected:
     /**
@@ -752,13 +762,6 @@ class DataInterface : public DataInterfaceBase
     std::string getMachineSerialNumber() const override;
 
     /**
-     * @brief Returns the motherboard CCIN
-     *
-     * @return std::string The motherboard CCIN
-     */
-    std::string getMotherboardCCIN() const override;
-
-    /**
      * @brief Returns the system IM
      *
      * @return std::vector The system IM keyword in 4 byte vector
@@ -806,12 +809,12 @@ class DataInterface : public DataInterfaceBase
      * @param[in] locationCode - Location code value starting with Ufcs-, and
      *                           if that isn't present it will be added first.
      *
-     * @param[in] node - The node number the location is one.
+     * @param[in] chassisNumber - The chassis in which the location code is for.
      *
      * @return std::string - The expanded location code
      */
     std::string expandLocationCode(const std::string& locationCode,
-                                   uint16_t node) const override;
+                                   uint16_t chassisNumber) const override;
 
     /**
      * @brief Returns the inventory paths for the FRU that the location
@@ -823,16 +826,17 @@ class DataInterface : public DataInterfaceBase
      *                           starting with Ufcs-, and if that isn't
      *                           present it will be added first.
      *
-     * @param[in] node - The node number the location is on.  Ignored if the
-     *                   expanded location code is passed in.
+     * @param[in] chassisNumber - The chassis number the location is on.
+     *                            Ignored if the expanded location code
+     *                            is passed in.
      *
-     * @param[in] expanded - If the location code already has the relevent
+     * @param[in] expanded - If the location code already has the relevant
      *                       VPD fields embedded in it.
      *
      * @return std::vector<std::string> - The inventory D-Bus objects
      */
     std::vector<std::string> getInventoryFromLocCode(
-        const std::string& locationCode, uint16_t node,
+        const std::string& locationCode, uint16_t chassisNumber,
         bool expanded) const override;
 
     /**
@@ -867,7 +871,7 @@ class DataInterface : public DataInterfaceBase
      */
     bool getQuiesceOnError() const override;
 
-#ifdef PEL_ENABLE_PHAL
+#if defined(PEL_ENABLE_PHAL) || defined(PEL_ENABLE_PHAL_NEXT)
     /**
      * @brief Create guard record
      *
@@ -907,8 +911,8 @@ class DataInterface : public DataInterfaceBase
     std::vector<uint8_t> getRawProgressSRC() const override;
 
     /**
-     * @brief Returns the FRUs DI property value hosted on the VINI iterface for
-     * the given location code.
+     * @brief Returns the FRUs DI property value hosted on the VINI interface
+     * for the given location code.
      *
      * @param[in] locationCode - The location code of the FRU
      *
@@ -934,6 +938,18 @@ class DataInterface : public DataInterfaceBase
     DBusPathList getAssociatedPaths(
         const DBusPath& associatedPath, const DBusPath& subtree, int32_t depth,
         const DBusInterfaceList& interfaces) const override;
+
+    /**
+     * @brief Returns the values of the RedundancyEnabled and Role properties
+     *        on the xyz.openbmc_project.State.BMC.Redundancy interface.
+     *
+     *  To be used for PEL user data.
+     *  The role is shortened from the full enum string value.
+     *
+     *  @return pair<bool, string> - The properties or nullopt if an error.
+     */
+    std::optional<std::pair<bool, std::string>> getBMCRedundancyFields()
+        const override;
 
   private:
     /**
@@ -1031,7 +1047,7 @@ class DataInterface : public DataInterfaceBase
      * Needed because the location codes that come back from the
      * message registry and device callout JSON don't have it.
      *
-     * @param[in] - The location code without a prefix, like P1-C1
+     * @param[in] locationCode  - The location code without a prefix, like P1-C1
      *
      * @return std::string - The location code with the prefix
      */
@@ -1092,14 +1108,14 @@ class DataInterface : public DataInterfaceBase
 
     /**
      * @brief Watcher to check "openpower-update-bios-attr-table" service
-     *        is "done" to init PHAL libraires
+     *        is "done" to init PHAL libraries
      */
     std::unique_ptr<sdbusplus::bus::match_t> _systemdMatch;
 
     /**
      * @brief A slot object for async dbus call
      */
-    sdbusplus::slot_t _systemdSlot;
+    sdbusplus::slot _systemdSlot;
 };
 
 } // namespace pels

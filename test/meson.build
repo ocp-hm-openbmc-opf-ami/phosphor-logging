@@ -22,9 +22,13 @@ endif
 if get_option('openpower-pel-extension').allowed()
     subdir('openpower-pels')
 endif
+if get_option('amd-event-log').allowed()
+    subdir('amd-event-log')
+endif
 
 tests = [
     'extensions_test',
+    'lg2_test',
     'log_manager_dbus_tests',
     'remote_logging_test_address',
     'remote_logging_test_config',
@@ -54,6 +58,38 @@ foreach t : tests
         ),
     )
 endforeach
+
+# lg2_logger.cpp is compiled into this test (instead of linking the shared
+# library) and listed after the test source so that the static initializer in
+# the test runs before the dynamic initializers of lg2_logger.cpp.
+test(
+    'test_lg2_static_init',
+    executable(
+        'test-lg2_static_init',
+        'lg2_static_init_test.cpp',
+        '../lib/lg2_logger.cpp',
+        dependencies: [libsystemd_dep, sdbusplus_dep],
+        include_directories: phosphor_logging_includes,
+    ),
+    env: ['LG2_FORCE_STDERR=1'],
+)
+
+log_create_extensions_test = executable(
+    'test-log-create-extensions',
+    'log_create_extensions_test.cpp',
+    '../log_create_extensions.cpp',
+    dependencies: [
+        conf_h_dep,
+        gtest_dep,
+        nlohmann_json_dep,
+        pdi_dep,
+        sdbusplus_dep,
+    ],
+    include_directories: include_directories('..'),
+)
+test('test_log_create_extensions', log_create_extensions_test)
+
+subdir('failures')
 
 tests_non_parallel = [
     'elog_quiesce_test',

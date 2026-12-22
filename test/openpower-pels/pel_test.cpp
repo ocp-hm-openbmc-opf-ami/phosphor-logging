@@ -3,6 +3,7 @@
 
 #include "elog_entry.hpp"
 #include "extensions/openpower-pels/generic.hpp"
+#include "extensions/openpower-pels/log_id.hpp"
 #include "extensions/openpower-pels/pel.hpp"
 #include "mocks.hpp"
 #include "pel_utils.hpp"
@@ -395,6 +396,11 @@ TEST_F(PELTest, SysInfoSectionTest)
         .WillOnce(Return("State.SystemInitComplete"));
     EXPECT_CALL(dataIface, getSystemIMKeyword())
         .WillOnce(Return(std::vector<uint8_t>{0, 1, 0x55, 0xAA}));
+    EXPECT_CALL(dataIface, getBMCRedundancyFields())
+        .WillOnce(Return(std::make_pair(true, "Active")));
+
+    // Set BMC position to 1 for testing
+    position::extractBMCPositionFromLogID(0x01000000);
 
     std::map<std::string, std::string> ad{{"_PID", std::to_string(getpid())}};
     AdditionalData additionalData{ad};
@@ -437,6 +443,13 @@ TEST_F(PELTest, SysInfoSectionTest)
 
     auto keyword = json["System IM"].get<std::string>();
     EXPECT_EQ(keyword, "000155AA");
+
+    // Check BMCRedundancy fields
+    ASSERT_TRUE(json.contains("BMCRedundancy"));
+    auto redundancy = json["BMCRedundancy"];
+    EXPECT_EQ(redundancy["Enabled"].get<bool>(), true);
+    EXPECT_EQ(redundancy["Role"].get<std::string>(), "Active");
+    EXPECT_EQ(redundancy["Position"].get<size_t>(), 1);
 }
 
 // Test that the sections that override
@@ -983,10 +996,11 @@ TEST_F(PELTest, CreateWithJSONCalloutsTest)
     NiceMock<MockDataInterface> dataIface;
     NiceMock<MockJournal> journal;
 
-    EXPECT_CALL(dataIface, expandLocationCode("P0-C1", 0))
+    // BMC position 1, Chassis 2
+    EXPECT_CALL(dataIface, expandLocationCode("P0-C1", 2))
         .Times(1)
         .WillOnce(Return("UXXX-P0-C1"));
-    EXPECT_CALL(dataIface, getInventoryFromLocCode("P0-C1", 0, false))
+    EXPECT_CALL(dataIface, getInventoryFromLocCode("P0-C1", 2, false))
         .Times(1)
         .WillOnce(Return(
             std::vector<std::string>{"/inv/system/chassis/motherboard/bmc"}));
@@ -1034,8 +1048,8 @@ TEST_F(PELTest, CreateWithJSONCalloutsTest)
     fs::remove_all(dir);
 }
 
-// Test PELs with symblic FRU callout.
-TEST_F(PELTest, CreateWithJSONSymblicCalloutTest)
+// Test PELs with symbolic FRU callout.
+TEST_F(PELTest, CreateWithJSONSymbolicCalloutTest)
 {
     PelFFDCfile ffdcFile;
     ffdcFile.format = UserDataFormat::json;
@@ -1300,7 +1314,14 @@ nlohmann::json getDIMMInfo(const auto& pel)
             return true;
         }
     };
-    std::ranges::any_of(pel.optionalSections(), hasDIMMInfo);
+
+    for (const auto& section : pel.optionalSections())
+    {
+        if (hasDIMMInfo(section))
+        {
+            break;
+        }
+    }
 
     return dimmInfo;
 }
@@ -1316,6 +1337,8 @@ TEST_F(PELTest, TestDimmsCalloutInfo)
         NiceMock<MockDataInterface> dataIface;
         NiceMock<MockJournal> journal;
         PelFFDC ffdc;
+
+        position::bmcPosition = 0;
 
         // When callouts contain DIMM callouts.
         entry.callouts = R"(
@@ -1335,15 +1358,15 @@ TEST_F(PELTest, TestDimmsCalloutInfo)
         ]
         )"_json;
 
-        EXPECT_CALL(dataIface, expandLocationCode("P0-DIMM0", 0))
+        EXPECT_CALL(dataIface, expandLocationCode("P0-DIMM0", 1))
             .WillOnce(Return("U98D-P0-DIMM0"));
-        EXPECT_CALL(dataIface, expandLocationCode("P0-DIMM1", 0))
+        EXPECT_CALL(dataIface, expandLocationCode("P0-DIMM1", 1))
             .WillOnce(Return("U98D-P0-DIMM1"));
 
-        EXPECT_CALL(dataIface, getInventoryFromLocCode("P0-DIMM0", 0, false))
+        EXPECT_CALL(dataIface, getInventoryFromLocCode("P0-DIMM0", 1, false))
             .WillOnce(Return(std::vector<std::string>{
                 "/xyz/openbmc_project/inventory/system/chassis/motherboard/dimm0"}));
-        EXPECT_CALL(dataIface, getInventoryFromLocCode("P0-DIMM1", 0, false))
+        EXPECT_CALL(dataIface, getInventoryFromLocCode("P0-DIMM1", 1, false))
             .WillOnce(Return(std::vector<std::string>{
                 "/xyz/openbmc_project/inventory/system/chassis/motherboard/dimm1"}));
 
@@ -1406,10 +1429,10 @@ TEST_F(PELTest, TestNoDimmsCallout)
         ]
         )"_json;
 
-    EXPECT_CALL(dataIface, expandLocationCode("P0-PROC0", 0))
+    EXPECT_CALL(dataIface, expandLocationCode("P0-PROC0", 1))
         .WillOnce(Return("U98D-P0-PROC0"));
 
-    EXPECT_CALL(dataIface, getInventoryFromLocCode("P0-PROC0", 0, false))
+    EXPECT_CALL(dataIface, getInventoryFromLocCode("P0-PROC0", 1, false))
         .WillOnce(Return(std::vector<std::string>{
             "/xyz/openbmc_project/inventory/system/chassis/motherboard/dcm0/cpu0"}));
 
@@ -1470,10 +1493,10 @@ TEST_F(PELTest, TestDimmsCalloutInfoDIFailure)
         ]
         )"_json;
 
-        EXPECT_CALL(dataIface, expandLocationCode("P0-DIMM0", 0))
+        EXPECT_CALL(dataIface, expandLocationCode("P0-DIMM0", 1))
             .WillOnce(Return("U98D-P0-DIMM0"));
 
-        EXPECT_CALL(dataIface, getInventoryFromLocCode("P0-DIMM0", 0, false))
+        EXPECT_CALL(dataIface, getInventoryFromLocCode("P0-DIMM0", 1, false))
             .WillOnce(Return(std::vector<std::string>{
                 "/xyz/openbmc_project/inventory/system/chassis/motherboard/dimm0"}));
 

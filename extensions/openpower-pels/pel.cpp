@@ -19,8 +19,11 @@
 #include "stream.hpp"
 #include "user_data_formats.hpp"
 
-#ifdef PEL_ENABLE_PHAL
+#if defined(PEL_ENABLE_PHAL) || defined(PEL_ENABLE_PHAL_NEXT)
 #include "phal_service_actions.hpp"
+#endif
+
+#ifdef PEL_ENABLE_PHAL
 #include "sbe_ffdc_handler.hpp"
 
 #include <libguard/guard_interface.hpp>
@@ -166,7 +169,7 @@ PEL::PEL(const message::Entry& regEntry, uint32_t obmcLogID, uint64_t timestamp,
         addUserDataSection(std::move(ud));
     }
 
-#ifdef PEL_ENABLE_PHAL
+#if defined(PEL_ENABLE_PHAL) || defined(PEL_ENABLE_PHAL_NEXT)
     auto path = std::string(OBJ_ENTRY) + '/' + std::to_string(obmcLogID);
     openpower::pels::phal::createServiceActions(callouts, dataIface, plid());
 #endif
@@ -901,6 +904,24 @@ void addBMCUptime(nlohmann::json& json, const DataInterfaceBase& dataIface)
     json["BMCLoad"] = dataIface.getBMCLoadAvg();
 }
 
+void addBMCRedundancyFieldsToJSON(nlohmann::json& json,
+                                  const DataInterfaceBase& dataIface)
+{
+    auto pos = position::getBMCPosition();
+
+    nlohmann::json obj;
+    obj["Position"] = pos.has_value() ? nlohmann::json(pos.value())
+                                      : nlohmann::json(unknownValue);
+    auto fields = dataIface.getBMCRedundancyFields();
+    if (fields.has_value())
+    {
+        obj["Enabled"] = fields.value().first;
+        obj["Role"] = fields.value().second;
+    }
+
+    json["BMCRedundancy"] = std::move(obj);
+}
+
 std::unique_ptr<UserData> makeSysInfoUserDataSection(
     const AdditionalData& ad, const DataInterfaceBase& dataIface,
     bool addUptime, const nlohmann::json& adSysInfoData)
@@ -911,6 +932,10 @@ std::unique_ptr<UserData> makeSysInfoUserDataSection(
     addBMCFWVersionIDToJSON(json, dataIface);
     addIMKeyword(json, dataIface);
     addStatesToJSON(json, dataIface);
+    if (REDUNDANT_BMC || IS_UNIT_TEST)
+    {
+        addBMCRedundancyFieldsToJSON(json, dataIface);
+    }
 
     if (addUptime)
     {

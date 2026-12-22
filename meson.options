@@ -1,6 +1,13 @@
 option('libonly', type: 'boolean', description: 'Build library only')
 option('tests', type: 'feature', description: 'Build tests')
 option(
+    'amd-event-log',
+    type: 'feature',
+    description: 'Enable AMD Event Logging (AEL) extension',
+    value: 'disabled',
+)
+
+option(
     'openpower-pel-extension',
     type: 'feature',
     description: 'Create PELs',
@@ -19,7 +26,7 @@ option(
     'error_cap',
     type: 'integer',
     value: 200,
-    description: 'Max number of error enttries allowed for commit',
+    description: 'Max number of error entries allowed for commit',
 )
 option(
     'error_info_cap',
@@ -29,10 +36,11 @@ option(
 )
 
 option(
-    'phal',
-    type: 'feature',
-    value: 'disabled',
-    description: 'Enable support for PHAL',
+    'openpower_pel_phal_backend',
+    type: 'combo',
+    choices: ['legacy', 'next', 'none'],
+    value: 'none',
+    description: 'Select the PHAL (Power Hardware Abstraction Layer, used by the BMC to access host processor hardware) backend for the OpenPOWER PEL extension, which needs it to decode SBE/FAPI FFDC and to apply guard/deconfigure service actions to hardware callouts: legacy , next, or none',
 )
 
 option(
@@ -61,4 +69,18 @@ option(
     choices: ['emmc_sdcard', 'spi'],
     value: 'emmc_sdcard',
     description: 'Select storage type for error log storage: emmc_sdcard or spi',
+)
+
+option(
+    'redundant-bmc',
+    type: 'boolean',
+    value: true,
+    description: 'Enable support for redundant BMC systems',
+)
+
+option(
+    'cper-processor',
+    type: 'feature',
+    value: 'disabled',
+    description: 'Enable CPER processing daemon',
 )

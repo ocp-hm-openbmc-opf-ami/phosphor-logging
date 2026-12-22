@@ -108,7 +108,7 @@ int pdbgCallbackToGetTgtReqAttrsVal(struct pdbg_target* target,
     }
 
     // Found Target, now collect the required attributes associated to the
-    // target. Incase of any attribute read failure, initialize the data with
+    // target. In case of any attribute read failure, initialize the data with
     // default value.
 
     try
@@ -149,7 +149,7 @@ int pdbgCallbackToGetTgtReqAttrsVal(struct pdbg_target* target,
  * values from it attributes list.
  *
  * @param[in] physBinPath to pass PHYS_BIN_PATH value
- * @param[out] targetInfo to pas buufer to fill with required attributes
+ * @param[out] targetInfo to pas buffer to fill with required attributes
  *
  * @return true on success otherwise false
  */
@@ -242,7 +242,7 @@ static void addPlanarCallout(json& jsonCalloutDataList,
  *
  * Creates informational PEL for spare clock failure
  *
- * @param[in]  ffdc FFDC data capturd by the HWP
+ * @param[in]  ffdc FFDC data captured by the HWP
  * @param[out] pelJSONFmtCalloutDataList used to store collected callout
  *            data into pel expected format
  * @param[out] ffdcUserData used to store additional ffdc user data to

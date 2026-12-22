@@ -25,7 +25,7 @@ using FFDCArg = FFDCEntries;
  *  @brief The function type that will be called after an event log
  *         is created.
  * @param[in] const std::string& - The Message property
- * @param[in] uin32_t - The event log ID
+ * @param[in] uint32_t - The event log ID
  * @param[in] uint64_t - The event log timestamp
  * @param[in] Level - The event level
  * @param[in] const AdditionalDataArg&) - the additional data
@@ -43,11 +43,10 @@ using CreateFunction = std::function<void(
 using DeleteFunction = std::function<void(uint32_t)>;
 
 /**
- * @brief The function type that will to check if an event log is prohibited
- *        from being deleted.
- *        The same function is used to check if an event log is prohibited from
- *        setting Resolved flag, as Resolve is prohibited as long as Delete is
- *        prohibited.
+ * @brief The function type that will be used to check if an event log is
+ * prohibited from being deleted.The same function is used to check if an event
+ * log is prohibited from setting Resolved flag, as Resolve is prohibited as
+ * long as Delete is prohibited.
  *
  * @param[in] uint32_t - The event log ID
  * @param[out] bool - set to true if the delete is prohibited
@@ -64,10 +63,20 @@ using LogIDWithHwIsolationFunction =
 using LogIDsWithHwIsolationFunctions =
     std::vector<LogIDWithHwIsolationFunction>;
 
+/**
+ * @brief Function type used to handle associations for a restored
+ *        log entry in an extension.
+ * @param[in] uint32_t - OpenBMC log ID of the entry
+ * @param[in] const std::string - D-Bus object path of the entry
+ */
+using ExtensionLogAssociation =
+    std::function<void(uint32_t, const std::string&)>;
+
 using StartupFunctions = std::vector<StartupFunction>;
 using CreateFunctions = std::vector<CreateFunction>;
 using DeleteFunctions = std::vector<DeleteFunction>;
 using DeleteProhibitedFunctions = std::vector<DeleteProhibitedFunction>;
+using ExtensionLogAssociations = std::vector<ExtensionLogAssociation>;
 
 /**
  * @brief Register an extension hook function
@@ -122,7 +131,7 @@ class Extensions
     /**
      * @brief Constructor to register a startup function
      *
-     * Functions registered with this contructor will be called
+     * Functions registered with this constructor will be called
      * when phosphor-log-manager starts up.
      *
      * @param[in] func - The startup function to register
@@ -135,7 +144,7 @@ class Extensions
     /**
      * @brief Constructor to register a create function
      *
-     * Functions registered with this contructor will be called
+     * Functions registered with this constructor will be called
      * after phosphor-log-manager creates an event log.
      *
      * @param[in] func - The create function to register
@@ -148,7 +157,7 @@ class Extensions
     /**
      * @brief Constructor to register a delete function
      *
-     * Functions registered with this contructor will be called
+     * Functions registered with this constructor will be called
      * after phosphor-log-manager deletes an event log.
      *
      * @param[in] func - The delete function to register
@@ -161,7 +170,7 @@ class Extensions
     /**
      * @brief Constructor to register a delete prohibition function
      *
-     * Functions registered with this contructor will be called
+     * Functions registered with this constructor will be called
      * before phosphor-log-manager deletes an event log to ensure
      * deleting the log is allowed.
      *
@@ -175,7 +184,7 @@ class Extensions
     /**
      * @brief Constructor to register a LogID with HwIsolation function
      *
-     * Functions registered with this contructor will be called
+     * Functions registered with this constructor will be called
      * before phosphor-log-manager deletes all event log.
      *
      * @param[in] func - The function to register
@@ -183,6 +192,20 @@ class Extensions
     explicit Extensions(LogIDWithHwIsolationFunction func)
     {
         getLogIDWithHwIsolationFunctions().emplace_back(func);
+    }
+
+    /**
+     * @brief Constructor to register a log entry association function
+     *
+     * Functions registered with this constructor are called after a
+     * log entry is restored from disk, allowing extensions to
+     * establish any required associations for that entry.
+     *
+     * @param[in] func - The function to register
+     */
+    explicit Extensions(ExtensionLogAssociation func)
+    {
+        getExtensionLogAssociationFunctions().push_back(func);
     }
 
     /**
@@ -235,6 +258,12 @@ class Extensions
      * @return DefaultErrorCaps - the DefaultErrorCaps value
      */
     static DefaultErrorCaps& getDefaultErrorCaps();
+
+    /**
+     * @brief Returns the ExtensionLogAssociation functions
+     * @return ExtensionLogAssociations - the ExtensionLogAssociation functions
+     */
+    static ExtensionLogAssociations& getExtensionLogAssociationFunctions();
 
     /**
      * @brief Say if the default log capping policy should be disabled

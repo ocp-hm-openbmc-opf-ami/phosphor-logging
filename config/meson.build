@@ -14,6 +14,9 @@ conf_data.set(
     lg2_commit_strategy == 'journal' or lg2_commit_strategy == 'both' ? 'true' : 'false',
 )
 
+redundant_bmc = get_option('redundant-bmc')
+conf_data.set10('redundant_bmc', redundant_bmc)
+
 cxx = meson.get_compiler('cpp')
 if cxx.has_header('poll.h')
     add_project_arguments('-DPLDM_HAS_POLL=1', language: 'cpp')

@@ -8,9 +8,9 @@ extra_sources = []
 extra_dependencies = []
 extra_args = []
 
-build_phal = get_option('phal').allowed()
+openpower_pel_phal_backend = get_option('openpower_pel_phal_backend')
 
-if build_phal
+if openpower_pel_phal_backend == 'legacy'
     extra_sources += [
         'sbe_ffdc_handler.cpp',
         'fapi_data_process.cpp',
@@ -25,6 +25,11 @@ if build_phal
     ]
     extra_args += ['-DPEL_ENABLE_PHAL']
     log_manager_ext_args += ['-DPEL_ENABLE_PHAL']
+elif openpower_pel_phal_backend == 'next'
+    extra_sources += ['phal_service_actions.cpp']
+    extra_dependencies += [dependency('hostfw_phal')]
+    extra_args += ['-DPEL_ENABLE_PHAL_NEXT']
+    log_manager_ext_args += ['-DPEL_ENABLE_PHAL_NEXT']
 endif
 
 libpel_sources = files(

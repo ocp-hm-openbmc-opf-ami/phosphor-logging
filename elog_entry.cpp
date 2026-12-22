@@ -15,6 +15,11 @@ namespace phosphor
 namespace logging
 {
 
+void Entry::persist()
+{
+    serialize(*this);
+}
+
 bool Entry::resolved(bool value)
 {
     auto current =
@@ -58,7 +63,7 @@ bool Entry::resolved(bool value)
                           .count();
         updateTimestamp(ms);
 
-        serialize(*this);
+        persist();
     }
 
     return current;
@@ -73,7 +78,7 @@ std::string Entry::eventId(std::string value)
         current =
             sdbusplus::server::xyz::openbmc_project::logging::Entry::eventId(
                 value);
-        serialize(*this);
+        persist();
     }
 
     return current;
@@ -88,7 +93,7 @@ std::string Entry::resolution(std::string value)
         current =
             sdbusplus::server::xyz::openbmc_project::logging::Entry::resolution(
                 value);
-        serialize(*this);
+        persist();
     }
 
     return current;
@@ -109,8 +114,7 @@ sdbusplus::message::unix_fd Entry::getEntry()
     // D-Bus.
     sdeventplus::Event event = sdeventplus::Event::get_default();
     fdCloseEventSource = std::make_unique<sdeventplus::source::Defer>(
-        event, std::bind(std::mem_fn(&Entry::closeFD), this, fd,
-                         std::placeholders::_1));
+        event, std::bind_front(&Entry::closeFD, this, fd));
 
     return fd;
 }

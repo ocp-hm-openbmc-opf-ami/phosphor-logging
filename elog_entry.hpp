@@ -83,9 +83,6 @@ class Entry : public EntryIfaces
         version(fwVersion, true);
         purpose(VersionPurpose::BMC, true);
         path(filePath, true);
-
-        // Emit deferred signal.
-        this->emit_object_added();
     };
 
     /** @brief Constructor that puts an "empty" error object on the bus,
@@ -163,6 +160,9 @@ class Entry : public EntryIfaces
      * @param[in] source - The event source object used
      */
     void closeFD(int fd, sdeventplus::source::EventBase& source);
+
+    /** @brief Persist the entry state */
+    void persist();
 };
 
 } // namespace logging
